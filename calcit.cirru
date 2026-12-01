@@ -45,7 +45,9 @@
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (action)
             when
-              and config/dev? $ not= (&enum:nth action 0) :states
+              and config/dev? $ match action
+                (:states _ _) false
+                _ true
               println |Dispatch action
             match action
               (:states cursor state)
@@ -173,7 +175,9 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if
-              or (non-nil? client-errors) (non-nil? server-errors)
+              or
+                .some? $ nil->option client-errors
+                .some? $ nil->option server-errors
               hud! |error $ str client-errors &newline server-errors
               do (hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
                 add-watch! *store :changes $ fn (store prev)
@@ -204,7 +208,7 @@
               js-ffi.browser/storage-get $ :storage-key config/site
               (:some saved)
                 do (println "|Found storage.")
-                  dispatch! $ :: :user/log-in $ parse-cirru-edn saved
+                  dispatch! $ :: :user/log-in $ decode-map-as (parse-cirru-edn saved) (List String)
               (:none) (println "|Found no storage.")
             , &unit
           :examples $ []
@@ -790,7 +794,10 @@
                             Fn *dispatch-op (-> Unit) (:features :io :state)
                             -> Unit
                           when
-                            = (:keycode e) 27
+                            match
+                              js-nullish->option $ :keycode e
+                              (:some code) (= code 27)
+                              (:none) false
                             d! $ :: :paragraph/finish-editing sort-id
                           , &unit
                   (:none) None
@@ -1470,7 +1477,9 @@
           :schema $ quote $ Fn Dynamic (-> respo.schema/Component) (:features :js-ffi)
         'read-focus-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-focus-list (value)
-            if (nil? value) ([])
+            if
+              .none? $ nil->option value
+              []
               decode-map-as value $ List $ Map Tag Dynamic
           :examples $ []
           :schema $ quote $ Fn T
@@ -1663,7 +1672,9 @@
         'field-is? $ %{} 'CodeEntry
           :doc "|True when the map holds the key with a value equal to expected; a missing key is never equal."
           :code $ quote $ defn field-is? (m k expected)
-            option-is? (get m k) expected
+            match (get m k)
+              (:some value) (&= value expected)
+              (:none) false
           :examples $ []
           :schema $ quote $ Fn (Map K V) K V (-> Bool) (:generics K V)
           :tests $ [] $ %{} 'TestEntry (:name |missing-never-matches)
@@ -1714,6 +1725,7 @@
               (:none) false
           :examples $ []
           :schema $ quote $ Fn (Option T) T (-> Bool) (:generics T)
+            :where $ T Eq
           :tests $ [] $ %{} 'TestEntry (:name |compares-payload)
             :code $ quote $ do
               assert= true $ option-is? (Some 27) 27
@@ -1725,7 +1737,9 @@
           :code $ quote $ defn optional-field (m k)
             match (get m k)
               (:some value)
-                if (nil? value) None $ Some value
+                if
+                  .none? $ nil->option value
+                  , None $ Some value
               (:none) None
           :examples $ []
           :schema $ quote $ Fn (Map K V) K
@@ -1758,7 +1772,8 @@
           :doc "|True when an Option holds a non-nil value, for Options produced by get/update-in over untyped maps."
           :code $ quote $ defn present? (value)
             match value
-              (:some inner) (non-nil? inner)
+              (:some inner)
+                .some? $ nil->option inner
               (:none) false
           :examples $ []
           :schema $ quote $ Fn (Option T) (-> Bool) (:generics T)
@@ -1774,7 +1789,9 @@
             filter-map-kv
               decode-map-as value $ Map Number Dynamic
               fn (session-id raw)
-                MapEntryDecision :keep session-id $ if (nil? raw) None $ Some (decode-map-as raw String)
+                MapEntryDecision :keep session-id $ if
+                  .none? $ nil->option raw
+                  , None $ Some (decode-map-as raw String)
           :examples $ []
           :schema $ quote $ Fn T
             -> $ Map Number $ Option String
@@ -2152,6 +2169,7 @@
             -> $ Map Tag Dynamic
             :generics Operation SessionId OperationId OperationTime
             :features :io
+            :open :decode
         'run-server! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn run-server! (port)
             wss-serve! (&{} :port port)
@@ -2274,13 +2292,15 @@
             :tags $ #{} :projection :unit
         'read-user-name $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-user-name (users user-id)
-            if (nil? user-id) None $ let
-                id $ decode-map-as user-id 'String
-              match
-                get-in users $ [] id :name
-                (:err _e) None
-                (:ok value)
-                  Some $ decode-map-as value 'String
+            if
+              .none? $ nil->option user-id
+              , None $ let
+                  id $ decode-map-as user-id 'String
+                match
+                  get-in users $ [] id :name
+                  (:err _e) None
+                  (:ok value)
+                    Some $ decode-map-as value 'String
           :examples $ []
           :schema $ quote $ Fn (Map String UserValue) UserId
             -> $ Option String
@@ -2355,9 +2375,10 @@
                 match user-id
                   (:some logged-in-id)
                     {}
-                      :user $ twig-user $ if (string? logged-in-id)
-                        .unwrap-or (get users logged-in-id) ({})
-                        {}
+                      :user $ twig-user $ match (try-decode-map-as logged-in-id String)
+                        (:ok id)
+                          .unwrap-or (get users id) ({})
+                        (:err _) ({})
                       :router $ assoc router :data $ match (get router :name)
                         (:some route-name)
                           match route-name
@@ -2760,9 +2781,11 @@
                     :articles $ {} $ |a
                       {} $ :paragraphs $ {} (base-key original)
                   next-db $ updater db (:: :paragraph/append-to base-key) 7 |new-id 42
-                  new-key $ result:unwrap-or
-                    get-in next-db $ [] :sessions 7 :paragraph-id
-                    , nil
+                  new-key $ decode-map-as
+                    result:unwrap-or
+                      get-in next-db $ [] :sessions 7 :paragraph-id
+                      , nil
+                    , 'String
                   paragraphs $ result:unwrap-or
                     get-in next-db $ [] :articles |a :paragraphs
                     , nil
