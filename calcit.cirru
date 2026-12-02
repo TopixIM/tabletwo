@@ -1470,7 +1470,7 @@
                         child $ .unwrap $ window-open |
                         content $ article-text article-map
                         html $ str |<pre> (escape-html content) |</pre>
-                        document $ unsafe-coerce (child :document) 'app.ffi.popup/DocumentWriterHost
+                        document $ js-cast (child :document) 'app.ffi.popup/DocumentWriterHost
                       document .write! html
                 <> |Text
           :examples $ []
