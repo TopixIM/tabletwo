@@ -939,7 +939,12 @@
                   -> Unit
                 dispatch-editor-close! cursor paragraph-key dispatch!
           :examples $ []
-          :schema $ quote $ Fn Dynamic String (-> respo.schema/EventHandler) (:features :io :state)
+          :schema $ quote $ Fn Dynamic String
+            -> $ Fn respo.schema/RespoEvent
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :state
+            :features :io :state
           :tests $ []
             %{} 'TestEntry (:name |dispatches-finish-before-clear-on-mixed-cursor)
               :code $ quote $ let
@@ -1054,7 +1059,12 @@
                 -> Unit
               dispatch-input! cursor state field (:value event) dispatch!
           :examples $ []
-          :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Dynamic) Tag (-> respo.schema/EventHandler) (:features :io :state)
+          :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag Dynamic) Tag
+            -> $ Fn respo.schema/RespoEvent
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :state
+            :features :io :state
           :tests $ []
             %{} 'TestEntry (:name |dispatches-one-state-enum-with-mixed-cursor)
               :code $ quote $ let
@@ -1099,7 +1109,12 @@
                 format-cirru-edn $ [] username password
               , &unit
           :examples $ []
-          :schema $ quote $ Fn String String Bool (-> respo.schema/EventHandler) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn String String Bool
+            -> $ Fn respo.schema/RespoEvent
+              Fn *dispatch-op (-> Unit) (:features :io :state)
+              -> Unit
+              :features :io :state
+            :features :io :js-ffi :state
         'read-login-fields $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-login-fields (state)
             let
