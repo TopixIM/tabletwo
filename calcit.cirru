@@ -11,6 +11,14 @@
       :feature-policy $ {}
       :modules $ [] |recollect/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |bisection-key/ |calcit.std/ |calcit-wss/
       :type-slots $ {}
+    :wasi-host $ {} (:description |) (:init-fn 'app.wasi-host/main!) (:mode :native) (:reload-fn 'app.wasi-host/reload!) (:target :native)
+      :feature-policy $ {}
+      :modules $ [] |calcit-wss/ |calcit.std/
+      :type-slots $ {}
+    :wasi-server $ {} (:description |) (:init-fn 'app.wasi-server/main!) (:mode :native) (:reload-fn 'app.wasi-server/reload!) (:target :wasm)
+      :feature-policy $ {}
+      :modules $ [] |recollect/ |calcit.std/ |cumulo-reel.calcit/ |calcit-wss/ |bisection-key/
+      :type-slots $ {}
   :files $ {}
     'app.client $ %{} 'FileEntry
       :defs $ {}
@@ -3369,3 +3377,1608 @@
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.util
           :require $ js-ffi.browser :refer $ query-selector set-timeout!
+    'app.wasi-host $ %{} 'FileEntry
+      :defs $ {}
+        '*ctrl-c-task $ %{} 'CodeEntry (:doc "|Signal listener task handle.")
+          :code $ quote $ defref *ctrl-c-task
+            assert-type None $ Option FfiTask
+          :examples $ []
+          :schema $ quote $ Ref (Option FfiTask)
+        '*host-task $ %{} 'CodeEntry (:doc "|Running WASI realtime host task handle.")
+          :code $ quote $ defref *host-task
+            assert-type None $ Option FfiTask
+          :examples $ []
+          :schema $ quote $ Ref (Option FfiTask)
+        'env-port $ %{} 'CodeEntry
+          :doc "|Read TCP listen port from PORT or port environment variables."
+          :code $ quote $ defn env-port (default-port)
+            let
+                raw $ match (get-env |PORT)
+                  (:some v) v
+                  (:none)
+                    .unwrap-or (get-env |port) |
+              if (empty? raw) default-port $ result:unwrap-or (parse-float raw) default-port
+          :examples $ []
+          :schema $ quote $ Fn Number (-> Number) (:features :io)
+        'env-str $ %{} 'CodeEntry (:doc "|Read environment variable string with fallback.")
+          :code $ quote $ defn env-str (k fallback)
+            match (get-env k)
+              (:some v)
+                if (empty? v) fallback v
+              (:none) fallback
+          :examples $ []
+          :schema $ quote $ Fn String String (-> String) (:features :io)
+        'main! $ %{} 'CodeEntry
+          :doc "|Start Tabletwo WASI realtime component server via calcit-wss."
+          :code $ quote $ defn main! ()
+            let
+                component-path $ env-str |TABLETWO_COMPONENT |.calcit/wasi-out/program.wasm
+                storage-path $ env-str |TABLETWO_STORAGE |storage.cirru
+                host $ env-str |HOST |127.0.0.1
+                port $ env-port 11003
+                cfg $ RealtimeHostConfig :component-path component-path :storage-path (Some storage-path) :host host :port port :max-memory-bytes 16777216
+                task $ wss-serve-realtime-component! cfg $ fn (event)
+                  match event
+                    (:listening ws-url health-url) (println "|Tabletwo WASI host listening on" ws-url health-url |storage: storage-path)
+                    (:snapshot-saved count) (println "|Tabletwo snapshot saved:" count)
+                    (:error msg)
+                      do
+                        match (deref *ctrl-c-task)
+                          (:some ct) (.cancel-with! ct :host-error)
+                          (:none) &unit
+                        raise msg
+                ctrl-task $ on-ctrl-c! on-exit!
+              reset! *host-task $ Some task
+              reset! *ctrl-c-task $ Some ctrl-task
+              , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+        'on-exit! $ %{} 'CodeEntry (:doc "|Gracefully cancel WASI host on Ctrl-C.")
+          :code $ quote $ defn on-exit! ()
+            match @*host-task
+              (:some t) (.cancel-with! t :sigint)
+              (:none) &unit
+            reset! *host-task None
+            reset! *ctrl-c-task None
+            println "|Tabletwo WASI host exited."
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+        'reload! $ %{} 'CodeEntry (:doc "|Reload hook stub.")
+          :code $ quote $ defn reload! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns app.wasi-host
+          :require
+            calcit.std.process :refer $ on-ctrl-c!
+            wss.wasi :refer $ wss-serve-realtime-component! RealtimeHostConfig
+    'app.wasi-model $ %{} 'FileEntry
+      :defs $ {}
+        'ApplyOutcome $ %{} 'CodeEntry
+          :doc "|Pure state transition outcome plus dirty persistence flag."
+          :code $ quote $ defstruct ApplyOutcome (:db app.wasi-model/TabletwoDb) (:dirty Bool)
+          :examples $ []
+          :schema $ quote StructDef
+        'ArticleRecord $ %{} 'CodeEntry (:doc "|Closed article entity stored in TabletwoDb.")
+          :code $ quote $ defstruct ArticleRecord (:id String) (:title String)
+            :paragraphs $ Map String app.wasi-model/ParagraphRecord
+          :examples $ []
+          :schema $ quote StructDef
+        'ArticleTitleEdit $ %{} 'CodeEntry (:doc "|Closed payload for :article/title.")
+          :code $ quote $ defstruct ArticleTitleEdit (:id String) (:title String)
+          :examples $ []
+          :schema $ quote StructDef
+        'MoveKeys $ %{} 'CodeEntry (:doc "|Closed payload for :paragraph/move.")
+          :code $ quote $ defstruct MoveKeys (:target String) (:base String)
+          :examples $ []
+          :schema $ quote StructDef
+        'ParagraphContentEdit $ %{} 'CodeEntry (:doc "|Closed payload for :paragraph/content.")
+          :code $ quote $ defstruct ParagraphContentEdit (:id String) (:time Number) (:text String)
+          :examples $ []
+          :schema $ quote StructDef
+        'ParagraphRecord $ %{} 'CodeEntry
+          :doc "|Closed paragraph entity stored in ArticleRecord."
+          :code $ quote $ defstruct ParagraphRecord (:id String) (:content String) (:time Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'TabletwoDb $ %{} 'CodeEntry (:doc "|Closed root Tabletwo database state.")
+          :code $ quote $ defstruct TabletwoDb
+            :sessions $ Map Number app.wasi-model/TabletwoSession
+            :users $ Map String cr/UserRecord
+            :articles $ Map String app.wasi-model/ArticleRecord
+          :examples $ []
+          :schema $ quote StructDef
+        'TabletwoSession $ %{} 'CodeEntry (:doc "|Closed Tabletwo WebSocket session record.")
+          :code $ quote $ defstruct TabletwoSession (:id Number)
+            :user-id $ Option String
+            :nickname $ Option String
+            :router cr/RouterState
+            :messages $ Map String cr/MessageRecord
+            :article-id $ Option String
+            :paragraph-id $ Option String
+          :examples $ []
+          :schema $ quote StructDef
+        'WireOp $ %{} 'CodeEntry
+          :doc "|Closed client wire operation matching Tabletwo protocol."
+          :code $ quote $ defenum WireOp (:session/remove-message String) (:session/view-article String) (:user/log-in cr/CredentialsPair) (:user/sign-up cr/CredentialsPair) (:user/log-out) (:router/change cr/RouterState) (:paragraph/prepend) (:paragraph/append-to String) (:paragraph/content app.wasi-model/ParagraphContentEdit) (:paragraph/remove String) (:paragraph/move app.wasi-model/MoveKeys) (:paragraph/edit String) (:paragraph/finish-editing) (:article/create String) (:article/remove-one String) (:article/title app.wasi-model/ArticleTitleEdit)
+          :examples $ []
+          :schema $ quote EnumDef
+        'add-session-msg $ %{} 'CodeEntry
+          :doc "|Attach feedback MessageRecord to a TabletwoSession."
+          :code $ quote $ defn add-session-msg (sess op-id text)
+            let
+                msgs $ assoc (:messages sess) op-id $ cr/MessageRecord :id op-id :text text
+              TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages msgs :article-id (:article-id sess) :paragraph-id $ :paragraph-id sess
+          :examples $ []
+          :schema $ quote $ Fn TabletwoSession String String (-> TabletwoSession)
+        'apply-article-create $ %{} 'CodeEntry (:doc "|Create a new empty article in TabletwoDb.")
+          :code $ quote $ defn apply-article-create (db title op-id)
+            let
+                new-article $ ArticleRecord :id op-id :title title :paragraphs $ {}
+                next-db $ TabletwoDb :sessions (:sessions db) :users (:users db) :articles $ assoc (:articles db) op-id new-article
+              ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb String String (-> ApplyOutcome)
+        'apply-article-remove $ %{} 'CodeEntry (:doc "|Delete an article by id from TabletwoDb.")
+          :code $ quote $ defn apply-article-remove (db aid)
+            let
+                next-db $ TabletwoDb :sessions (:sessions db) :users (:users db) :articles $ dissoc (:articles db) aid
+              ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb String (-> ApplyOutcome)
+        'apply-article-title $ %{} 'CodeEntry (:doc "|Rename an existing article.")
+          :code $ quote $ defn apply-article-title (db edit)
+            match
+              &map:get (:articles db) (:id edit)
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some art)
+                let
+                    next-art $ ArticleRecord :id (:id art) :title (:title edit) :paragraphs $ :paragraphs art
+                    next-db $ TabletwoDb :sessions (:sessions db) :users (:users db) :articles $ assoc (:articles db) (:id edit) next-art
+                  ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb ArticleTitleEdit (-> ApplyOutcome)
+        'apply-connect $ %{} 'CodeEntry (:doc "|Register a new session in TabletwoDb.")
+          :code $ quote $ defn apply-connect (db sid)
+            let
+                next-db $ TabletwoDb :sessions
+                  assoc (:sessions db) sid $ empty-session sid
+                  , :users (:users db) :articles $ :articles db
+              ApplyOutcome :db next-db :dirty false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number (-> ApplyOutcome)
+        'apply-disconnect $ %{} 'CodeEntry (:doc "|Remove a closed session from TabletwoDb.")
+          :code $ quote $ defn apply-disconnect (db sid)
+            let
+                next-db $ TabletwoDb :sessions
+                  dissoc (:sessions db) sid
+                  , :users (:users db) :articles $ :articles db
+              ApplyOutcome :db next-db :dirty false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number (-> ApplyOutcome)
+        'apply-paragraph-append-to $ %{} 'CodeEntry
+          :doc "|Append a new paragraph immediately after base-key."
+          :code $ quote $ defn apply-paragraph-append-to (db sid base-key op-id op-time)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                match (:article-id sess)
+                  (:none) (ApplyOutcome :db db :dirty false)
+                  (:some aid)
+                    match
+                      &map:get (:articles db) aid
+                      (:none) (ApplyOutcome :db db :dirty false)
+                      (:some art)
+                        let
+                            paras $ :paragraphs art
+                          if
+                            not $ &map:contains? paras base-key
+                            ApplyOutcome :db db :dirty false
+                            let
+                                new-key $ bkey/key-after paras base-key
+                                next-para $ ParagraphRecord :id op-id :content | :time op-time
+                                next-art $ ArticleRecord :id (:id art) :title (:title art) :paragraphs $ assoc paras new-key next-para
+                                next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ Some new-key
+                                next-db $ TabletwoDb :sessions
+                                  assoc (:sessions db) sid next-sess
+                                  , :users (:users db) :articles $ assoc (:articles db) aid next-art
+                              ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number String String Number (-> ApplyOutcome)
+        'apply-paragraph-content $ %{} 'CodeEntry (:doc "|Update paragraph text content and timestamp.")
+          :code $ quote $ defn apply-paragraph-content (db sid edit)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                match (:article-id sess)
+                  (:none) (ApplyOutcome :db db :dirty false)
+                  (:some aid)
+                    match
+                      &map:get (:articles db) aid
+                      (:none) (ApplyOutcome :db db :dirty false)
+                      (:some art)
+                        let
+                            pid $ :id edit
+                            paras $ :paragraphs art
+                            prev-para $ .unwrap-or (&map:get paras pid)
+                              ParagraphRecord :id pid :content | :time $ :time edit
+                            next-para $ ParagraphRecord :id (:id prev-para) :content (:text edit) :time $ :time edit
+                            next-art $ ArticleRecord :id (:id art) :title (:title art) :paragraphs $ assoc paras pid next-para
+                            next-db $ TabletwoDb :sessions (:sessions db) :users (:users db) :articles $ assoc (:articles db) aid next-art
+                          ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number ParagraphContentEdit (-> ApplyOutcome)
+        'apply-paragraph-edit $ %{} 'CodeEntry
+          :doc "|Mark paragraph active in session and bump edit timestamp."
+          :code $ quote $ defn apply-paragraph-edit (db sid pid op-time)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                let
+                    next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ Some pid
+                    next-articles $ match (:article-id sess)
+                      (:none) (:articles db)
+                      (:some aid)
+                        match
+                          &map:get (:articles db) aid
+                          (:none) (:articles db)
+                          (:some art)
+                            match
+                              &map:get (:paragraphs art) pid
+                              (:none) (:articles db)
+                              (:some p)
+                                let
+                                    next-p $ ParagraphRecord :id (:id p) :content (:content p) :time op-time
+                                    next-art $ ArticleRecord :id (:id art) :title (:title art) :paragraphs $ assoc (:paragraphs art) pid next-p
+                                  assoc (:articles db) aid next-art
+                    next-db $ TabletwoDb :sessions
+                      assoc (:sessions db) sid next-sess
+                      , :users (:users db) :articles next-articles
+                  ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number String Number (-> ApplyOutcome)
+        'apply-paragraph-finish-editing $ %{} 'CodeEntry (:doc "|Clear session active paragraph focus.")
+          :code $ quote $ defn apply-paragraph-finish-editing (db sid)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                let
+                    next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id None
+                  update-session-in-db db sid next-sess false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number (-> ApplyOutcome)
+        'apply-paragraph-move $ %{} 'CodeEntry
+          :doc "|Move paragraph target relative to base key via bisection-key."
+          :code $ quote $ defn apply-paragraph-move (db sid mv)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                match (:article-id sess)
+                  (:none) (ApplyOutcome :db db :dirty false)
+                  (:some aid)
+                    match
+                      &map:get (:articles db) aid
+                      (:none) (ApplyOutcome :db db :dirty false)
+                      (:some art)
+                        let
+                            target-key $ :target mv
+                            base-key $ :base mv
+                            paras $ :paragraphs art
+                          if
+                            or (&= target-key base-key)
+                              not $ &map:contains? paras base-key
+                            ApplyOutcome :db db :dirty false
+                            match (&map:get paras target-key)
+                              (:none) (ApplyOutcome :db db :dirty false)
+                              (:some para)
+                                let
+                                    new-key $ if
+                                      > (&str:compare target-key base-key) 0
+                                      bkey/key-before paras base-key
+                                      bkey/key-after paras base-key
+                                    next-paras $ -> paras (assoc new-key para) (dissoc target-key)
+                                    next-focus $ match (:paragraph-id sess)
+                                      (:none) None
+                                      (:some _) (Some new-key)
+                                    next-art $ ArticleRecord :id (:id art) :title (:title art) :paragraphs next-paras
+                                    next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id next-focus
+                                    next-db $ TabletwoDb :sessions
+                                      assoc (:sessions db) sid next-sess
+                                      , :users (:users db) :articles $ assoc (:articles db) aid next-art
+                                  ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number MoveKeys (-> ApplyOutcome)
+        'apply-paragraph-prepend $ %{} 'CodeEntry (:doc "|Prepend a new paragraph to the current article.")
+          :code $ quote $ defn apply-paragraph-prepend (db sid op-id op-time)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                match (:article-id sess)
+                  (:none) (ApplyOutcome :db db :dirty false)
+                  (:some aid)
+                    match
+                      &map:get (:articles db) aid
+                      (:none) (ApplyOutcome :db db :dirty false)
+                      (:some art)
+                        let
+                            paras $ :paragraphs art
+                            new-key $ bkey/key-prepend paras
+                            next-para $ ParagraphRecord :id op-id :content | :time op-time
+                            next-art $ ArticleRecord :id (:id art) :title (:title art) :paragraphs $ assoc paras new-key next-para
+                            next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ Some new-key
+                            next-db $ TabletwoDb :sessions
+                              assoc (:sessions db) sid next-sess
+                              , :users (:users db) :articles $ assoc (:articles db) aid next-art
+                          ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number String Number (-> ApplyOutcome)
+        'apply-paragraph-remove $ %{} 'CodeEntry
+          :doc "|Remove a paragraph by bisection key and clear focus."
+          :code $ quote $ defn apply-paragraph-remove (db sid pid)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                match (:article-id sess)
+                  (:none) (ApplyOutcome :db db :dirty false)
+                  (:some aid)
+                    match
+                      &map:get (:articles db) aid
+                      (:none) (ApplyOutcome :db db :dirty false)
+                      (:some art)
+                        let
+                            next-art $ ArticleRecord :id (:id art) :title (:title art) :paragraphs $ dissoc (:paragraphs art) pid
+                            next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id None
+                            next-db $ TabletwoDb :sessions
+                              assoc (:sessions db) sid next-sess
+                              , :users (:users db) :articles $ assoc (:articles db) aid next-art
+                          ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number String (-> ApplyOutcome)
+        'apply-router-change $ %{} 'CodeEntry (:doc "|Update session router state.")
+          :code $ quote $ defn apply-router-change (db sid next-router)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router next-router :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ :paragraph-id sess
+              update-session-in-db db sid next-sess false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number cr/RouterState (-> ApplyOutcome)
+        'apply-session-remove-message $ %{} 'CodeEntry (:doc "|Dismiss feedback message from session.")
+          :code $ quote $ defn apply-session-remove-message (db sid mid)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                let
+                    next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router (:router sess) :messages
+                      dissoc (:messages sess) mid
+                      , :article-id (:article-id sess) :paragraph-id $ :paragraph-id sess
+                  update-session-in-db db sid next-sess false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number String (-> ApplyOutcome)
+        'apply-session-view-article $ %{} 'CodeEntry (:doc "|Switch session to viewing target article.")
+          :code $ quote $ defn apply-session-view-article (db sid aid)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                next-router $ cr/RouterState :name :article :data None :title None
+                next-sess $ TabletwoSession :id (:id sess) :user-id (:user-id sess) :nickname (:nickname sess) :router next-router :messages (:messages sess) :article-id (Some aid) :paragraph-id None
+              update-session-in-db db sid next-sess false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number String (-> ApplyOutcome)
+        'apply-user-log-in $ %{} 'CodeEntry
+          :doc "|Authenticate session against stored user and calcit.std.pure/md5."
+          :code $ quote $ defn apply-user-log-in (db creds sid op-id)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                username $ :username creds
+                password $ :password creds
+                next-sess $ match
+                  cr/find-user-by-name (:users db) username
+                  (:none)
+                    add-session-msg sess op-id $ edn/cat $ [] "|No user named: " username
+                  (:some u)
+                    if
+                      &= (:password u) (md5 password)
+                      TabletwoSession :id (:id sess) :user-id
+                        Some $ :id u
+                        , :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ :paragraph-id sess
+                      add-session-msg sess op-id $ edn/cat $ [] "|Wrong password for " username
+              update-session-in-db db sid next-sess false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb cr/CredentialsPair Number String (-> ApplyOutcome)
+        'apply-user-log-out $ %{} 'CodeEntry (:doc "|Clear authenticated user on session.")
+          :code $ quote $ defn apply-user-log-out (db sid)
+            match
+              &map:get (:sessions db) sid
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some sess)
+                let
+                    next-sess $ TabletwoSession :id (:id sess) :user-id None :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ :paragraph-id sess
+                  update-session-in-db db sid next-sess false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number (-> ApplyOutcome)
+        'apply-user-sign-up $ %{} 'CodeEntry
+          :doc "|Register a new user with calcit.std.pure/md5 digest."
+          :code $ quote $ defn apply-user-sign-up (db creds sid op-id)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                username $ :username creds
+                password $ :password creds
+              match
+                cr/find-user-by-name (:users db) username
+                (:some _)
+                  update-session-in-db db sid
+                    add-session-msg sess op-id $ edn/cat $ [] "|Name is taken: " username
+                    , false
+                (:none)
+                  let
+                      new-user $ cr/UserRecord :id op-id :name username :nickname (Some username) :avatar None :password $ md5 password
+                      next-sess $ TabletwoSession :id (:id sess) :user-id (Some op-id) :nickname (:nickname sess) :router (:router sess) :messages (:messages sess) :article-id (:article-id sess) :paragraph-id $ :paragraph-id sess
+                      next-db $ TabletwoDb :sessions
+                        assoc (:sessions db) sid next-sess
+                        , :users
+                          assoc (:users db) op-id new-user
+                          , :articles $ :articles db
+                    ApplyOutcome :db next-db :dirty true
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb cr/CredentialsPair Number String (-> ApplyOutcome)
+        'apply-wire-op $ %{} 'CodeEntry
+          :doc "|Apply closed WireOp to TabletwoDb returning ApplyOutcome."
+          :code $ quote $ defn apply-wire-op (db op sid op-id op-time)
+            match op
+              (:session/remove-message mid) (apply-session-remove-message db sid mid)
+              (:session/view-article aid) (apply-session-view-article db sid aid)
+              (:user/log-in creds) (apply-user-log-in db creds sid op-id)
+              (:user/sign-up creds) (apply-user-sign-up db creds sid op-id)
+              (:user/log-out) (apply-user-log-out db sid)
+              (:router/change next-router) (apply-router-change db sid next-router)
+              (:paragraph/prepend) (apply-paragraph-prepend db sid op-id op-time)
+              (:paragraph/append-to key) (apply-paragraph-append-to db sid key op-id op-time)
+              (:paragraph/content edit) (apply-paragraph-content db sid edit)
+              (:paragraph/remove pid) (apply-paragraph-remove db sid pid)
+              (:paragraph/move mv) (apply-paragraph-move db sid mv)
+              (:paragraph/edit pid) (apply-paragraph-edit db sid pid op-time)
+              (:paragraph/finish-editing) (apply-paragraph-finish-editing db sid)
+              (:article/create title) (apply-article-create db title op-id)
+              (:article/remove-one aid) (apply-article-remove db aid)
+              (:article/title edit) (apply-article-title db edit)
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb WireOp Number String Number (-> ApplyOutcome)
+          :tests $ [] $ %{} 'TestEntry
+            :name |sign-up-article-paragraph-and-snapshot-roundtrip
+            :code $ quote $ do
+              let
+                  db0 $ :db $ apply-connect (empty-db) 1
+                  o1 $ apply-wire-op db0
+                    WireOp :user/sign-up $ cr/CredentialsPair :username |ada :password |secret
+                    , 1 |op-1 100
+                  db1 $ :db o1
+                  o2 $ apply-wire-op db1 (WireOp :article/create |Notes) 1 |op-2 101
+                  db2 $ :db o2
+                  o3 $ apply-wire-op db2 (WireOp :session/view-article |op-2) 1 |op-3 102
+                  db3 $ :db o3
+                  o4 $ apply-wire-op db3 (WireOp :paragraph/prepend) 1 |op-4 103
+                  db4 $ :db o4
+                  snap $ fmt-db-snapshot db4
+                assert= true $ :dirty o1
+                assert= true $ :dirty o2
+                assert= true $ :dirty o4
+                match (parse-db-snapshot snap)
+                  (:err msg) (raise msg)
+                  (:ok restored)
+                    do
+                      assert= 1 $ &map:count $ :users restored
+                      assert= 1 $ &map:count $ :articles restored
+                      assert= 0 $ &map:count $ :sessions restored
+                      let
+                          art $ .unwrap $ &map:get (:articles restored) |op-2
+                        assert= |Notes $ :title art
+                        assert= 1 $ &map:count $ :paragraphs art
+            :tags $ #{} :wasi-server
+        'apply-wire-op-db $ %{} 'CodeEntry
+          :doc "|Pure TabletwoDb reducer adapter compatible with cumulo-reel.core/reel-reducer-pure."
+          :code $ quote $ defn apply-wire-op-db (db op sid op-id op-time)
+            :db $ apply-wire-op db op sid op-id op-time
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb WireOp Number String Number (-> TabletwoDb)
+        'empty-db $ %{} 'CodeEntry (:doc "|Construct empty TabletwoDb.")
+          :code $ quote $ defn empty-db ()
+            TabletwoDb :sessions ({}) :users ({}) :articles $ {}
+          :examples $ []
+          :schema $ quote $ Fn (-> TabletwoDb)
+        'empty-session $ %{} 'CodeEntry
+          :doc "|Construct initial unauthenticated TabletwoSession."
+          :code $ quote $ defn empty-session (sid)
+            TabletwoSession :id sid :user-id None :nickname None :router (cr/default-router) :messages ({}) :article-id None :paragraph-id None
+          :examples $ []
+          :schema $ quote $ Fn Number (-> TabletwoSession)
+        'fmt-article $ %{} 'CodeEntry (:doc "|Format ArticleRecord as plain {} Cirru EDN map.")
+          :code $ quote $ defn fmt-article (a)
+            fmt-nested-map $ []
+              edn/cat $ [] "|(:id "
+                edn/fmt-str $ :id a
+                , "|)"
+              edn/cat $ [] "|(:title "
+                edn/fmt-str $ :title a
+                , "|)"
+              edn/cat $ [] "|(:paragraphs "
+                fmt-paragraphs-map $ :paragraphs a
+                , "|)"
+          :examples $ []
+          :schema $ quote $ Fn ArticleRecord (-> String)
+        'fmt-articles-map $ %{} 'CodeEntry
+          :doc "|Format Map String ArticleRecord as plain {} Cirru EDN map."
+          :code $ quote $ defn fmt-articles-map (m)
+            fmt-nested-map $ &map:fold-kv m ([])
+              fn (acc k a)
+                append acc $ edn/cat $ [] "|(" (edn/fmt-str k) "| " (fmt-article a) "|)"
+          :examples $ []
+          :schema $ quote $ Fn (Map String ArticleRecord) (-> String)
+        'fmt-db-snapshot $ %{} 'CodeEntry
+          :doc "|Format TabletwoDb into storage.cirru plain {} Cirru EDN."
+          :code $ quote $ defn fmt-db-snapshot (db)
+            let
+                users-entries $ &map:fold-kv (:users db) ([])
+                  fn (acc k u)
+                    append acc $ edn/cat $ [] "|(" (edn/fmt-str k) "| " (fmt-user-record u) "|)"
+                articles-entries $ &map:fold-kv (:articles db) ([])
+                  fn (acc k a)
+                    append acc $ edn/cat $ [] "|(" (edn/fmt-str k) "| " (fmt-article a) "|)"
+              edn/fmt-map-entries $ [] "|(:sessions ({}))"
+                edn/cat $ [] "|(:users " (fmt-nested-map users-entries) "|)"
+                edn/cat $ [] "|(:articles " (fmt-nested-map articles-entries) "|)"
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb (-> String)
+        'fmt-nested-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn fmt-nested-map (entries)
+            if
+              &= (&list:count entries) 0
+              , "|({})" $ edn/cat $ [] "|({} " (diff/join-spaces entries) "|)"
+          :examples $ []
+          :schema $ quote $ Fn (List String) (-> String)
+        'fmt-paragraph $ %{} 'CodeEntry
+          :doc "|Format ParagraphRecord as plain {} Cirru EDN map."
+          :code $ quote $ defn fmt-paragraph (p)
+            fmt-nested-map $ []
+              edn/cat $ [] "|(:id "
+                edn/fmt-str $ :id p
+                , "|)"
+              edn/cat $ [] "|(:content "
+                edn/fmt-str $ :content p
+                , "|)"
+              edn/cat $ [] "|(:time "
+                edn/fmt-num $ :time p
+                , "|)"
+          :examples $ []
+          :schema $ quote $ Fn ParagraphRecord (-> String)
+        'fmt-paragraphs-map $ %{} 'CodeEntry
+          :doc "|Format Map String ParagraphRecord as plain {} Cirru EDN map."
+          :code $ quote $ defn fmt-paragraphs-map (m)
+            fmt-nested-map $ &map:fold-kv m ([])
+              fn (acc k p)
+                append acc $ edn/cat $ [] "|(" (edn/fmt-str k) "| " (fmt-paragraph p) "|)"
+          :examples $ []
+          :schema $ quote $ Fn (Map String ParagraphRecord) (-> String)
+        'fmt-user-record $ %{} 'CodeEntry (:doc "|Format cr/UserRecord as plain {} Cirru EDN map.")
+          :code $ quote $ defn fmt-user-record (u)
+            fmt-nested-map $ []
+              edn/cat $ [] "|(:id "
+                edn/fmt-str $ :id u
+                , "|)"
+              edn/cat $ [] "|(:name "
+                edn/fmt-str $ :name u
+                , "|)"
+              edn/cat $ [] "|(:nickname "
+                edn/fmt-opt-str $ :nickname u
+                , "|)"
+              edn/cat $ [] "|(:avatar "
+                edn/fmt-opt-str $ :avatar u
+                , "|)"
+              edn/cat $ [] "|(:password "
+                edn/fmt-str $ :password u
+                , "|)"
+          :examples $ []
+          :schema $ quote $ Fn cr/UserRecord (-> String)
+        'format-patch-map-frame $ %{} 'CodeEntry
+          :doc "|Diff prev? and next TwigVal into Tabletwo map patch frame {} (:kind :patch) (:data ...)."
+          :code $ quote $ defn format-patch-map-frame (prev? next-view)
+            let
+                changes $ match prev?
+                  (:none)
+                    [] $ diff/TwigChange :replace next-view
+                  (:some prev-view) (diff/diff-twig-val prev-view next-view)
+              if
+                &= 0 $ &list:count changes
+                , None $ Some $ edn/cat
+                  [] "|{} (:kind :patch) (:data ([] "
+                    diff/join-spaces $ diff/fmt-change-list changes 0 (&list:count changes) ([])
+                    , "|))"
+          :examples $ []
+          :schema $ quote $ Fn (Option diff/TwigVal) diff/TwigVal
+            -> $ Option String
+        'opt-str-field $ %{} 'CodeEntry
+          :doc "|Decode optional nullable String field from EdnNode :map."
+          :code $ quote $ defn opt-str-field (doc map-idx key-tag)
+            match (edn/map-get-tag doc map-idx key-tag)
+              (:none) (Result :ok None)
+              (:some v-idx) (edn/as-opt-string doc v-idx)
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number String
+            -> $ Result (Option String) String
+        'opt-str= $ %{} 'CodeEntry
+          :doc "|Structural equality for Option String without generic equals."
+          :code $ quote $ defn opt-str= (a b)
+            match a
+              (:none)
+                match b
+                  (:none) true
+                  (:some _) false
+              (:some sa)
+                match b
+                  (:none) false
+                  (:some sb) (&= sa sb)
+          :examples $ []
+          :schema $ quote $ Fn (Option String) (Option String) (-> Bool)
+        'parse-article-record $ %{} 'CodeEntry
+          :doc "|Decode persisted ArticleRecord from storage.cirru."
+          :code $ quote $ defn parse-article-record (doc idx fallback-id)
+            let
+                id-res $ match (edn/map-get-tag doc idx |id)
+                  (:none) (Result :ok fallback-id)
+                  (:some v-idx)
+                    match (edn/as-opt-string doc v-idx)
+                      (:err msg) (Result :err msg)
+                      (:ok opt-id)
+                        Result :ok $ .unwrap-or opt-id fallback-id
+                title-res $ match (edn/map-get-tag doc idx |title)
+                  (:none) (Result :ok |)
+                  (:some v-idx)
+                    match (edn/as-opt-string doc v-idx)
+                      (:err msg) (Result :err msg)
+                      (:ok opt-t)
+                        Result :ok $ .unwrap-or opt-t |
+                paras-res $ match (edn/map-get-tag doc idx |paragraphs)
+                  (:none)
+                    Result :ok $ {}
+                  (:some v-idx)
+                    match (edn/node-at doc v-idx)
+                      (:nil)
+                        Result :ok $ {}
+                      _ $ parse-paragraphs-map doc v-idx
+              match id-res
+                (:err msg) (Result :err msg)
+                (:ok aid)
+                  match title-res
+                    (:err msg) (Result :err msg)
+                    (:ok title)
+                      match paras-res
+                        (:err msg) (Result :err msg)
+                        (:ok paras)
+                          Result :ok $ ArticleRecord :id aid :title title :paragraphs paras
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number String
+            -> $ Result ArticleRecord String
+        'parse-article-title $ %{} 'CodeEntry
+          :doc "|Decode ArticleTitleEdit from :article/title map payload."
+          :code $ quote $ defn parse-article-title (doc idx)
+            match (req-str-field doc idx |id |article/title)
+              (:err msg) (Result :err msg)
+              (:ok aid)
+                match (req-str-field doc idx |title |article/title)
+                  (:err msg) (Result :err msg)
+                  (:ok title)
+                    Result :ok $ ArticleTitleEdit :id aid :title title
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result ArticleTitleEdit String
+        'parse-articles-loop $ %{} 'CodeEntry
+          :doc "|Decode Map String ArticleRecord entries recursively."
+          :code $ quote $ defn parse-articles-loop (doc pairs pos n acc)
+            if (&>= pos n) (Result :ok acc)
+              let
+                  p $ &list:nth pairs pos
+                match
+                  edn/as-string doc $ :key p
+                  (:err msg) (Result :err msg)
+                  (:ok k)
+                    match
+                      parse-article-record doc (:val p) k
+                      (:err msg) (Result :err msg)
+                      (:ok rec)
+                        parse-articles-loop doc pairs (&+ pos 1) n $ assoc acc k rec
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc (List edn/EdnMapPair) Number Number (Map String ArticleRecord)
+            -> $ Result (Map String ArticleRecord) String
+        'parse-articles-map $ %{} 'CodeEntry
+          :doc "|Decode Map String ArticleRecord from storage.cirru."
+          :code $ quote $ defn parse-articles-map (doc idx)
+            match (edn/map-pairs doc idx)
+              (:err msg) (Result :err msg)
+              (:ok pairs)
+                parse-articles-loop doc pairs 0 (&list:count pairs) ({})
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result (Map String ArticleRecord) String
+        'parse-credentials-pair $ %{} 'CodeEntry
+          :doc "|Decode [username password] pair from EdnDoc index."
+          :code $ quote $ defn parse-credentials-pair (doc idx)
+            match (edn/as-vec doc idx)
+              (:err msg) (Result :err msg)
+              (:ok items)
+                if
+                  &< (&list:count items) 2
+                  Result :err "|Expected [username password]"
+                  match
+                    edn/as-string doc $ &list:nth items 0
+                    (:err msg) (Result :err msg)
+                    (:ok username)
+                      match
+                        edn/as-string doc $ &list:nth items 1
+                        (:err msg) (Result :err msg)
+                        (:ok password)
+                          Result :ok $ cr/CredentialsPair :username username :password password
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result cr/CredentialsPair String
+        'parse-db-snapshot $ %{} 'CodeEntry
+          :doc "|Parse storage.cirru Cirru EDN text into closed TabletwoDb."
+          :code $ quote $ defn parse-db-snapshot (edn-text)
+            if (&= edn-text |)
+              Result :ok $ empty-db
+              match (edn/parse-cirru-edn-doc edn-text)
+                (:err msg) (Result :err msg)
+                (:ok doc)
+                  let
+                      root $ :root doc
+                      users-res $ match (edn/map-get-tag doc root |users)
+                        (:none)
+                          Result :ok $ {}
+                        (:some u-idx)
+                          match (edn/map-pairs doc u-idx)
+                            (:err msg) (Result :err msg)
+                            (:ok pairs)
+                              parse-users-loop doc pairs 0 (&list:count pairs) ({})
+                      articles-res $ match (edn/map-get-tag doc root |articles)
+                        (:none)
+                          Result :ok $ {}
+                        (:some a-idx) (parse-articles-map doc a-idx)
+                    match users-res
+                      (:err msg) (Result :err msg)
+                      (:ok users)
+                        match articles-res
+                          (:err msg) (Result :err msg)
+                          (:ok articles)
+                            Result :ok $ TabletwoDb :sessions ({}) :users users :articles articles
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result TabletwoDb String
+        'parse-move-keys $ %{} 'CodeEntry
+          :doc "|Decode MoveKeys from :paragraph/move map payload."
+          :code $ quote $ defn parse-move-keys (doc idx)
+            match (req-str-field doc idx |target |move)
+              (:err msg) (Result :err msg)
+              (:ok target-key)
+                match (req-str-field doc idx |base |move)
+                  (:err msg) (Result :err msg)
+                  (:ok base-key)
+                    Result :ok $ MoveKeys :target target-key :base base-key
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result MoveKeys String
+        'parse-paragraph-content $ %{} 'CodeEntry
+          :doc "|Decode ParagraphContentEdit from :paragraph/content map payload."
+          :code $ quote $ defn parse-paragraph-content (doc idx)
+            match (req-str-field doc idx |id |paragraph/content)
+              (:err msg) (Result :err msg)
+              (:ok pid)
+                match (req-num-field doc idx |time |paragraph/content)
+                  (:err msg) (Result :err msg)
+                  (:ok time)
+                    match (req-str-field doc idx |text |paragraph/content)
+                      (:err msg) (Result :err msg)
+                      (:ok text)
+                        Result :ok $ ParagraphContentEdit :id pid :time time :text text
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result ParagraphContentEdit String
+        'parse-paragraph-record $ %{} 'CodeEntry
+          :doc "|Decode persisted ParagraphRecord from storage.cirru."
+          :code $ quote $ defn parse-paragraph-record (doc idx fallback-id)
+            match (edn/as-string doc idx)
+              (:ok _) (Result :err "|Expected paragraph map")
+              (:err _)
+                let
+                    id-res $ match (edn/map-get-tag doc idx |id)
+                      (:none) (Result :ok fallback-id)
+                      (:some v-idx)
+                        match (edn/as-opt-string doc v-idx)
+                          (:err msg) (Result :err msg)
+                          (:ok opt-id)
+                            Result :ok $ .unwrap-or opt-id fallback-id
+                    content-res $ match (edn/map-get-tag doc idx |content)
+                      (:none) (Result :ok |)
+                      (:some v-idx)
+                        match (edn/as-opt-string doc v-idx)
+                          (:err msg) (Result :err msg)
+                          (:ok opt-c)
+                            Result :ok $ .unwrap-or opt-c |
+                    time-res $ match (edn/map-get-tag doc idx |time)
+                      (:none) (Result :ok 0)
+                      (:some v-idx)
+                        match (edn/node-at doc v-idx)
+                          (:nil) (Result :ok 0)
+                          _ $ edn/as-number doc v-idx
+                  match id-res
+                    (:err msg) (Result :err msg)
+                    (:ok pid)
+                      match content-res
+                        (:err msg) (Result :err msg)
+                        (:ok content)
+                          match time-res
+                            (:err msg) (Result :err msg)
+                            (:ok time)
+                              Result :ok $ ParagraphRecord :id pid :content content :time time
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number String
+            -> $ Result ParagraphRecord String
+        'parse-paragraphs-loop $ %{} 'CodeEntry
+          :doc "|Decode Map String ParagraphRecord entries recursively."
+          :code $ quote $ defn parse-paragraphs-loop (doc pairs pos n acc)
+            if (&>= pos n) (Result :ok acc)
+              let
+                  p $ &list:nth pairs pos
+                match
+                  edn/as-string doc $ :key p
+                  (:err msg) (Result :err msg)
+                  (:ok k)
+                    match
+                      parse-paragraph-record doc (:val p) k
+                      (:err msg) (Result :err msg)
+                      (:ok rec)
+                        parse-paragraphs-loop doc pairs (&+ pos 1) n $ assoc acc k rec
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc (List edn/EdnMapPair) Number Number (Map String ParagraphRecord)
+            -> $ Result (Map String ParagraphRecord) String
+        'parse-paragraphs-map $ %{} 'CodeEntry
+          :doc "|Decode Map String ParagraphRecord from article map."
+          :code $ quote $ defn parse-paragraphs-map (doc idx)
+            match (edn/map-pairs doc idx)
+              (:err msg) (Result :err msg)
+              (:ok pairs)
+                parse-paragraphs-loop doc pairs 0 (&list:count pairs) ({})
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result (Map String ParagraphRecord) String
+        'parse-reel-op $ %{} 'CodeEntry
+          :doc "|Parse Tabletwo ws-edn wire message into cumulo-reel.core/ReelOp WireOp."
+          :code $ quote $ defn parse-reel-op (payload)
+            match (edn/parse-cirru-edn-doc payload)
+              (:err msg) (Result :err msg)
+              (:ok doc)
+                let
+                    root $ :root doc
+                  match (edn/node-at doc root)
+                    (:map _)
+                      match (edn/map-get-tag doc root |kind)
+                        (:none) (Result :err "|Expected wire map with :kind :op")
+                        (:some kind-idx)
+                          match (edn/as-tag doc kind-idx)
+                            (:err msg) (Result :err msg)
+                            (:ok kind-tag)
+                              if (not= kind-tag |op)
+                                Result :err $ edn/cat $ [] "|Expected :kind :op, got :" kind-tag
+                                match (edn/map-get-tag doc root |op)
+                                  (:none) (Result :err "|Missing :op in wire map")
+                                  (:some op-idx)
+                                    match (edn/as-tag doc op-idx)
+                                      (:err msg) (Result :err msg)
+                                      (:ok op-name)
+                                        let
+                                            data? $ edn/map-get-tag doc root |data
+                                          cond
+                                              = op-name |reel/reset
+                                              Result :ok $ reel/ReelOp :reset
+                                            (= op-name |reel/merge)
+                                              Result :ok $ reel/ReelOp :merge
+                                            true $ match (parse-wire-op-by-tag doc op-name data?)
+                                              (:err msg) (Result :err msg)
+                                              (:ok wop)
+                                                Result :ok $ reel/ReelOp :domain wop
+                    (:tuple items)
+                      if
+                        &= (&list:count items) 0
+                        Result :err "|Empty wire tuple"
+                        match
+                          edn/as-tag doc $ &list:nth items 0
+                          (:err _) (Result :err "|Expected wire map with :kind :op")
+                          (:ok op-name)
+                            cond
+                                = op-name |reel/reset
+                                Result :ok $ reel/ReelOp :reset
+                              (= op-name |reel/merge)
+                                Result :ok $ reel/ReelOp :merge
+                              true $ Result :err "|Expected wire map with :kind :op"
+                    _ $ Result :err "|Expected wire map with :kind :op"
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result (reel/ReelOp WireOp) String
+          :tests $ [] $ %{} 'TestEntry (:name |parse-tabletwo-wire-ops)
+            :code $ quote $ do
+              assert=
+                Result :ok $ reel/ReelOp :domain $ WireOp :user/sign-up (cr/CredentialsPair :username |ada :password |pw)
+                parse-reel-op "|{} (:kind :op) (:op :user/sign-up) (:data ([] |ada |pw))"
+              assert=
+                Result :ok $ reel/ReelOp :domain $ WireOp :paragraph/prepend
+                parse-reel-op "|{} (:kind :op) (:op :paragraph/prepend)"
+              assert=
+                Result :ok $ reel/ReelOp :domain $ WireOp :paragraph/move (MoveKeys :target |b :base |a)
+                parse-reel-op "|{} (:kind :op) (:op :paragraph/move) (:data ({} (:target |b) (:base |a)))"
+              assert= (Result :err "|Unknown op: :weird/op") (parse-reel-op "|{} (:kind :op) (:op :weird/op) (:data nil)")
+            :tags $ #{} :wasi-server
+        'parse-remove-message-id $ %{} 'CodeEntry (:doc "|Decode message id from String or {:id String}.")
+          :code $ quote $ defn parse-remove-message-id (doc idx)
+            match (edn/node-at doc idx)
+              (:string s) (Result :ok s)
+              (:map _) (req-str-field doc idx |id |session/remove-message)
+              _ $ Result :err "|Expected message id string or map"
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result String String
+        'parse-router-state $ %{} 'CodeEntry (:doc "|Decode RouterState from ws-edn map payload.")
+          :code $ quote $ defn parse-router-state (doc idx)
+            match (edn/map-get-tag doc idx |name)
+              (:none)
+                Result :ok $ cr/default-router
+              (:some name-idx)
+                match (edn/as-tag doc name-idx)
+                  (:err msg) (Result :err msg)
+                  (:ok name-tag)
+                    match (opt-str-field doc idx |title)
+                      (:err msg) (Result :err msg)
+                      (:ok title?)
+                        Result :ok $ cr/RouterState :name (route-str->tag name-tag) :data None :title title?
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number
+            -> $ Result cr/RouterState String
+        'parse-user-record $ %{} 'CodeEntry
+          :doc "|Decode persisted cr/UserRecord from storage.cirru."
+          :code $ quote $ defn parse-user-record (doc idx fallback-id)
+            match (req-str-field doc idx |name |user)
+              (:err msg) (Result :err msg)
+              (:ok uname)
+                let
+                    uid-res $ match (edn/map-get-tag doc idx |id)
+                      (:none) (Result :ok fallback-id)
+                      (:some v-idx)
+                        match (edn/as-opt-string doc v-idx)
+                          (:err msg) (Result :err msg)
+                          (:ok opt-id)
+                            Result :ok $ .unwrap-or opt-id fallback-id
+                    pwd-res $ match (opt-str-field doc idx |password)
+                      (:err msg) (Result :err msg)
+                      (:ok opt-p)
+                        Result :ok $ .unwrap-or opt-p |
+                  match uid-res
+                    (:err msg) (Result :err msg)
+                    (:ok uid)
+                      match pwd-res
+                        (:err msg) (Result :err msg)
+                        (:ok pwd)
+                          match (opt-str-field doc idx |nickname)
+                            (:err msg) (Result :err msg)
+                            (:ok nickname?)
+                              match (opt-str-field doc idx |avatar)
+                                (:err msg) (Result :err msg)
+                                (:ok avatar?)
+                                  Result :ok $ cr/UserRecord :id uid :name uname :nickname nickname? :avatar avatar? :password pwd
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number String
+            -> $ Result cr/UserRecord String
+        'parse-users-loop $ %{} 'CodeEntry
+          :doc "|Decode Map String cr/UserRecord entries recursively."
+          :code $ quote $ defn parse-users-loop (doc pairs pos n acc)
+            if (&>= pos n) (Result :ok acc)
+              let
+                  p $ &list:nth pairs pos
+                match
+                  edn/as-string doc $ :key p
+                  (:err msg) (Result :err msg)
+                  (:ok k)
+                    match
+                      parse-user-record doc (:val p) k
+                      (:err msg) (Result :err msg)
+                      (:ok u)
+                        parse-users-loop doc pairs (&+ pos 1) n $ assoc acc k u
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc (List edn/EdnMapPair) Number Number (Map String cr/UserRecord)
+            -> $ Result (Map String cr/UserRecord) String
+        'parse-wire-op-by-tag $ %{} 'CodeEntry
+          :doc "|Dispatch Tabletwo :op tag string and optional :data index into closed WireOp."
+          :code $ quote $ defn parse-wire-op-by-tag (doc op-name data?)
+            cond
+                = op-name |session/remove-message
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-remove-message-id doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok mid)
+                        Result :ok $ WireOp :session/remove-message mid
+              (= op-name |session/view-article)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (edn/as-string doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok aid)
+                        Result :ok $ WireOp :session/view-article aid
+              (= op-name |user/log-in)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-credentials-pair doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok creds)
+                        Result :ok $ WireOp :user/log-in creds
+              (= op-name |user/sign-up)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-credentials-pair doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok creds)
+                        Result :ok $ WireOp :user/sign-up creds
+              (= op-name |user/log-out)
+                Result :ok $ WireOp :user/log-out
+              (= op-name |router/change)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-router-state doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok r)
+                        Result :ok $ WireOp :router/change r
+              (= op-name |paragraph/prepend)
+                Result :ok $ WireOp :paragraph/prepend
+              (= op-name |paragraph/append-to)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (edn/as-string doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok key)
+                        Result :ok $ WireOp :paragraph/append-to key
+              (= op-name |paragraph/content)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-paragraph-content doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok edit)
+                        Result :ok $ WireOp :paragraph/content edit
+              (= op-name |paragraph/remove)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (edn/as-string doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok pid)
+                        Result :ok $ WireOp :paragraph/remove pid
+              (= op-name |paragraph/move)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-move-keys doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok mv)
+                        Result :ok $ WireOp :paragraph/move mv
+              (= op-name |paragraph/edit)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (edn/as-string doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok pid)
+                        Result :ok $ WireOp :paragraph/edit pid
+              (= op-name |paragraph/finish-editing)
+                Result :ok $ WireOp :paragraph/finish-editing
+              (= op-name |article/create)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (edn/as-string doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok title)
+                        Result :ok $ WireOp :article/create title
+              (= op-name |article/remove-one)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (edn/as-string doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok aid)
+                        Result :ok $ WireOp :article/remove-one aid
+              (= op-name |article/title)
+                match (require-data-idx data? op-name)
+                  (:err msg) (Result :err msg)
+                  (:ok idx)
+                    match (parse-article-title doc idx)
+                      (:err msg) (Result :err msg)
+                      (:ok edit)
+                        Result :ok $ WireOp :article/title edit
+              true $ Result :err $ edn/cat ([] "|Unknown op: :" op-name)
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc String (Option Number)
+            -> $ Result WireOp String
+        'project-client-twig $ %{} 'CodeEntry
+          :doc "|Project closed TwigVal view matching app.twig.container/twig-container."
+          :code $ quote $ defn project-client-twig (db sess rlen now-ms)
+            let
+                base-entries $ []
+                  diff/twig-entry-tag |logged-in? $ diff/TwigVal :bool $ .some? (:user-id sess)
+                  diff/twig-entry-tag |session $ twig-session sess
+                  diff/twig-entry-tag |reel-length $ diff/TwigVal :number rlen
+              match (:user-id sess)
+                (:none) (diff/TwigVal :map base-entries)
+                (:some uid)
+                  let
+                      user-twig $ match
+                        &map:get (:users db) uid
+                        (:none)
+                          diff/TwigVal :map $ []
+                        (:some u) (cr/twig-user-view u)
+                    diff/TwigVal :map $ -> base-entries
+                      append $ diff/twig-entry-tag |user user-twig
+                      append $ diff/twig-entry-tag |router $ twig-authed-router db sess
+                      append $ diff/twig-entry-tag |count $ diff/TwigVal :number
+                        &map:count $ :sessions db
+                      append $ diff/twig-entry-tag |color $ diff/TwigVal :string (hex-color-from-seed now-ms)
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb TabletwoSession Number Number (-> diff/TwigVal)
+        'project-profile-members $ %{} 'CodeEntry
+          :doc "|Collect logged-in sessions as Map Number (Option String)."
+          :code $ quote $ defn project-profile-members (sessions users)
+            &map:fold-kv sessions ({})
+              fn (acc sid sess)
+                match (:user-id sess)
+                  (:none) acc
+                  (:some uid)
+                    assoc acc sid $ resolve-user-name users uid
+          :examples $ []
+          :schema $ quote $ Fn (Map Number TabletwoSession) (Map String cr/UserRecord)
+            -> $ Map Number $ Option String
+        'reel-op-mutates-users? $ %{} 'CodeEntry
+          :doc "|Determine whether a ReelOp mutates persisted state."
+          :code $ quote $ defn reel-op-mutates-users? (db op _sid)
+            match op
+              (:reset) true
+              (:merge) true
+              (:domain wop)
+                match wop
+                  (:user/sign-up creds)
+                    match
+                      cr/find-user-by-name (:users db) (:username creds)
+                      (:some _) false
+                      (:none) true
+                  (:article/create _) true
+                  (:article/title _) true
+                  (:article/remove-one _) true
+                  (:paragraph/prepend) true
+                  (:paragraph/append-to _) true
+                  (:paragraph/content _) true
+                  (:paragraph/remove _) true
+                  (:paragraph/move _) true
+                  (:paragraph/edit _) true
+                  _ false
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb (reel/ReelOp WireOp) Number (-> Bool)
+        'req-num-field $ %{} 'CodeEntry (:doc "|Decode required Number field from EdnNode :map.")
+          :code $ quote $ defn req-num-field (doc map-idx key-tag label)
+            match (edn/map-get-tag doc map-idx key-tag)
+              (:none)
+                Result :err $ edn/cat $ [] "|Missing :" key-tag "| in " label
+              (:some v-idx) (edn/as-number doc v-idx)
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number String String
+            -> $ Result Number String
+        'req-str-field $ %{} 'CodeEntry (:doc "|Decode required String field from EdnNode :map.")
+          :code $ quote $ defn req-str-field (doc map-idx key-tag label)
+            match (edn/map-get-tag doc map-idx key-tag)
+              (:none)
+                Result :err $ edn/cat $ [] "|Missing :" key-tag "| in " label
+              (:some v-idx) (edn/as-string doc v-idx)
+          :examples $ []
+          :schema $ quote $ Fn edn/EdnDoc Number String String
+            -> $ Result String String
+        'require-data-idx $ %{} 'CodeEntry
+          :doc "|Require :data value index for payload-bearing Tabletwo wire ops."
+          :code $ quote $ defn require-data-idx (data? op-name)
+            match data?
+              (:some idx) (Result :ok idx)
+              (:none)
+                Result :err $ edn/cat $ [] "|Missing :data for :" op-name
+          :examples $ []
+          :schema $ quote $ Fn (Option Number) String
+            -> $ Result Number String
+        'resolve-user-name $ %{} 'CodeEntry (:doc "|Look up Option String username for uid.")
+          :code $ quote $ defn resolve-user-name (users uid)
+            match (&map:get users uid)
+              (:none) None
+              (:some u)
+                Some $ :name u
+          :examples $ []
+          :schema $ quote $ Fn (Map String cr/UserRecord) String
+            -> $ Option String
+        'route-str->tag $ %{} 'CodeEntry
+          :doc "|Map known route tag names without runtime tag interning."
+          :code $ quote $ defn route-str->tag (name-str)
+            cond
+                = name-str |home
+                , :home
+              (= name-str |article) :article
+              (= name-str |profile) :profile
+              true :home
+          :examples $ []
+          :schema $ quote $ Fn String (-> Tag)
+        'route-tag->str $ %{} 'CodeEntry (:doc "|Format known route Tag without reflection.")
+          :code $ quote $ defn route-tag->str (t)
+            cond
+                = t :home
+                , |home
+              (= t :article) |article
+              (= t :profile) |profile
+              true |home
+          :examples $ []
+          :schema $ quote $ Fn Tag (-> String)
+        'twig-article-full $ %{} 'CodeEntry
+          :doc "|Encode full ArticleRecord including :paragraphs."
+          :code $ quote $ defn twig-article-full (a)
+            let
+                para-entries $ &map:fold-kv (:paragraphs a) ([])
+                  fn (acc pid p)
+                    append acc $ diff/twig-entry-str pid $ twig-paragraph p
+              diff/TwigVal :map $ []
+                diff/twig-entry-tag |id $ diff/TwigVal :string $ :id a
+                diff/twig-entry-tag |title $ diff/TwigVal :string $ :title a
+                diff/twig-entry-tag |paragraphs $ diff/TwigVal :map para-entries
+          :examples $ []
+          :schema $ quote $ Fn ArticleRecord (-> diff/TwigVal)
+        'twig-article-members $ %{} 'CodeEntry
+          :doc "|Project active members viewing the same article."
+          :code $ quote $ defn twig-article-members (article-id? sessions users)
+            diff/TwigVal :map $ &map:fold-kv sessions ([])
+              fn (acc sid sess)
+                let
+                    r $ :router sess
+                  if
+                    not= (:name r) :article
+                    , acc $ let
+                        same-art? $ match article-id?
+                          (:none)
+                            match (:article-id sess)
+                              (:none) true
+                              (:some _) false
+                          (:some aid)
+                            match (:article-id sess)
+                              (:none) false
+                              (:some sid-aid) (&= aid sid-aid)
+                      if (not same-art?) acc $ let
+                          uname? $ match (:user-id sess)
+                            (:none) None
+                            (:some uid) (resolve-user-name users uid)
+                        append acc $ diff/twig-entry-num sid $ diff/twig-opt-str uname?
+          :examples $ []
+          :schema $ quote $ Fn (Option String) (Map Number TabletwoSession) (Map String cr/UserRecord) (-> diff/TwigVal)
+        'twig-article-summary $ %{} 'CodeEntry
+          :doc "|Encode ArticleRecord without :paragraphs for :home article list."
+          :code $ quote $ defn twig-article-summary (a)
+            diff/TwigVal :map $ []
+              diff/twig-entry-tag |id $ diff/TwigVal :string $ :id a
+              diff/twig-entry-tag |title $ diff/TwigVal :string $ :title a
+          :examples $ []
+          :schema $ quote $ Fn ArticleRecord (-> diff/TwigVal)
+        'twig-articles-map $ %{} 'CodeEntry (:doc "|Encode Map String ArticleRecord summary list.")
+          :code $ quote $ defn twig-articles-map (articles)
+            diff/TwigVal :map $ &map:fold-kv articles ([])
+              fn (acc aid a)
+                append acc $ diff/twig-entry-str aid $ twig-article-summary a
+          :examples $ []
+          :schema $ quote $ Fn (Map String ArticleRecord) (-> diff/TwigVal)
+        'twig-authed-router $ %{} 'CodeEntry
+          :doc "|Project authenticated RouterState TwigVal including route :data."
+          :code $ quote $ defn twig-authed-router (db sess)
+            let
+                r $ :router sess
+              diff/TwigVal :map $ []
+                diff/twig-entry-tag |name $ diff/TwigVal :tag $ route-tag->str (:name r)
+                diff/twig-entry-tag |title $ diff/twig-opt-str $ :title r
+                diff/twig-entry-tag |data $ twig-authed-router-data db sess
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb TabletwoSession (-> diff/TwigVal)
+        'twig-authed-router-data $ %{} 'CodeEntry
+          :doc "|Project route-specific TwigVal :data for an authenticated Tabletwo session."
+          :code $ quote $ defn twig-authed-router-data (db sess)
+            let
+                r $ :router sess
+                rname $ :name r
+                sessions $ :sessions db
+                users $ :users db
+              cond
+                  = rname :home
+                  diff/TwigVal :map $ []
+                    diff/twig-entry-tag |articles $ twig-articles-map $ :articles db
+                    diff/twig-entry-tag |focuses $ twig-focuses-map :article-id sessions users
+                (= rname :article)
+                  let
+                      aid? $ :article-id sess
+                      article-twig $ match aid?
+                        (:none)
+                          diff/TwigVal :map $ []
+                        (:some aid)
+                          match
+                            &map:get (:articles db) aid
+                            (:none)
+                              diff/TwigVal :map $ []
+                            (:some art) (twig-article-full art)
+                    diff/TwigVal :map $ [] (diff/twig-entry-tag |article article-twig)
+                      diff/twig-entry-tag |paragraph-id $ diff/twig-opt-str $ :paragraph-id sess
+                      diff/twig-entry-tag |focuses $ twig-focuses-map :paragraph-id sessions users
+                      diff/twig-entry-tag |members $ twig-article-members aid? sessions users
+                (= rname :profile)
+                  cr/twig-profile-map $ project-profile-members sessions users
+                true $ diff/TwigVal :map $ []
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb TabletwoSession (-> diff/TwigVal)
+        'twig-focus-entry $ %{} 'CodeEntry (:doc "|Encode a single focus badge TwigVal.")
+          :code $ quote $ defn twig-focus-entry (item-id uname? sid)
+            diff/TwigVal :map $ []
+              diff/twig-entry-tag |id $ diff/TwigVal :string item-id
+              diff/twig-entry-tag |name $ diff/twig-opt-str uname?
+              diff/twig-entry-tag |sid $ diff/TwigVal :number sid
+          :examples $ []
+          :schema $ quote $ Fn String (Option String) Number (-> diff/TwigVal)
+        'twig-focuses-map $ %{} 'CodeEntry
+          :doc "|Group active editor sessions by :article-id or :paragraph-id into TwigVal."
+          :code $ quote $ defn twig-focuses-map (focus-field sessions users)
+            let
+                empty-acc $ assert-type ({})
+                  Map String $ List diff/TwigVal
+                empty-list $ assert-type ([]) (List diff/TwigVal)
+                grouped $ &map:fold-kv sessions empty-acc $ fn (acc sid sess)
+                  let
+                      r $ :router sess
+                    if
+                      not= (:name r) :article
+                      , acc $ match (:user-id sess)
+                        (:none) acc
+                        (:some uid)
+                          let
+                              item? $ if (= focus-field :article-id) (:article-id sess) (:paragraph-id sess)
+                            match item?
+                              (:none) acc
+                              (:some item-id)
+                                let
+                                    uname? $ resolve-user-name users uid
+                                    entry $ twig-focus-entry item-id uname? sid
+                                    prev-list $ .unwrap-or (&map:get acc item-id) empty-list
+                                  assoc acc item-id $ append prev-list entry
+              diff/TwigVal :map $ &map:fold-kv grouped ([])
+                fn (acc item-id items)
+                  append acc $ diff/twig-entry-str item-id $ diff/TwigVal :list items
+          :examples $ []
+          :schema $ quote $ Fn Tag (Map Number TabletwoSession) (Map String cr/UserRecord) (-> diff/TwigVal)
+        'twig-paragraph $ %{} 'CodeEntry (:doc "|Encode ParagraphRecord into TwigVal.")
+          :code $ quote $ defn twig-paragraph (p)
+            diff/TwigVal :map $ []
+              diff/twig-entry-tag |id $ diff/TwigVal :string $ :id p
+              diff/twig-entry-tag |content $ diff/TwigVal :string $ :content p
+              diff/twig-entry-tag |time $ diff/TwigVal :number $ :time p
+          :examples $ []
+          :schema $ quote $ Fn ParagraphRecord (-> diff/TwigVal)
+        'twig-session $ %{} 'CodeEntry (:doc "|Encode TabletwoSession into TwigVal.")
+          :code $ quote $ defn twig-session (s)
+            diff/TwigVal :map $ []
+              diff/twig-entry-tag |id $ diff/TwigVal :number $ :id s
+              diff/twig-entry-tag |user-id $ diff/twig-opt-str $ :user-id s
+              diff/twig-entry-tag |nickname $ diff/twig-opt-str $ :nickname s
+              diff/twig-entry-tag |router $ cr/twig-router-state (:router s)
+                route-tag->str $ :name $ :router s
+              diff/twig-entry-tag |messages $ cr/twig-messages-map $ :messages s
+              diff/twig-entry-tag |article-id $ diff/twig-opt-str $ :article-id s
+              diff/twig-entry-tag |paragraph-id $ diff/twig-opt-str $ :paragraph-id s
+          :examples $ []
+          :schema $ quote $ Fn TabletwoSession (-> diff/TwigVal)
+        'update-session-in-db $ %{} 'CodeEntry
+          :doc "|Replace session at sid in TabletwoDb preserving other slices."
+          :code $ quote $ defn update-session-in-db (db sid next-sess dirty)
+            let
+                next-db $ TabletwoDb :sessions
+                  assoc (:sessions db) sid next-sess
+                  , :users (:users db) :articles $ :articles db
+              ApplyOutcome :db next-db :dirty dirty
+          :examples $ []
+          :schema $ quote $ Fn TabletwoDb Number TabletwoSession Bool (-> ApplyOutcome)
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns app.wasi-model
+          :require (calcit.std.cirru-edn :as edn)
+            calcit.std.pure :refer $ md5 hex-color-from-seed
+            cumulo-reel.core :as reel
+            cumulo-reel.realtime :as cr
+            recollect.edn-diff :as diff
+            bisection-key.util :as bkey
+    'app.wasi-server $ %{} 'FileEntry
+      :defs $ {}
+        '*client-caches $ %{} 'CodeEntry (:doc "|Per-session cached TwigVal projections.")
+          :code $ quote $ defref *client-caches
+            assert-type ({}) (Map Number edn-diff/TwigVal)
+          :examples $ []
+          :schema $ quote $ Ref (Map Number edn-diff/TwigVal)
+        '*reel $ %{} 'CodeEntry (:doc "|Closed typed Cumulo reel state.")
+          :code $ quote $ defref *reel
+            assert-type
+              reel/init-typed-reel $ model/empty-db
+              reel/TypedReelState model/TabletwoDb model/WireOp Number String
+          :examples $ []
+          :schema $ quote $ Ref (reel/TypedReelState model/TabletwoDb model/WireOp Number String)
+        'SyncAcc $ %{} 'CodeEntry
+          :doc "|Pure accumulator holding updated session TwigVal caches and outbound patch frames."
+          :code $ quote $ defstruct SyncAcc
+            :caches $ Map Number edn-diff/TwigVal
+            :frames $ List rt/OutboundFrame
+          :examples $ []
+          :schema $ quote StructDef
+        'export-snapshot $ %{} 'CodeEntry
+          :doc "|Serialize persisted Tabletwo database to storage.cirru Cirru EDN."
+          :code $ quote $ defwasm-export export-snapshot ()
+            model/fmt-db-snapshot $ :db @*reel
+          :examples $ []
+          :schema $ quote $ Fn (-> String) (:features :state)
+        'init-state $ %{} 'CodeEntry
+          :doc "|Initialize or restore server state from storage.cirru Cirru EDN."
+          :code $ quote $ defwasm-export init-state (snapshot-edn)
+            match (model/parse-db-snapshot snapshot-edn)
+              (:err msg)
+                Result :err $ rt/EngineError :invalid-snapshot msg
+              (:ok next-db)
+                do
+                  reset! *reel $ assert-type (reel/init-typed-reel next-db) (reel/TypedReelState model/TabletwoDb model/WireOp Number String)
+                  reset! *client-caches $ {}
+                  Result :ok &unit
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result Unit rt/EngineError
+            :features :state
+        'main! $ %{} 'CodeEntry
+          :doc "|Entry stub for native calcit check/test compatibility."
+          :code $ quote $ defn main! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+        'on-connect $ %{} 'CodeEntry (:doc "|Handle a newly connected WebSocket session sid.")
+          :code $ quote $ defwasm-export on-connect (sid now-ms)
+            let
+                sid-num $ &+ sid 0
+                now-num $ &+ now-ms 0
+                r @*reel
+                outcome $ model/apply-connect (:db r) sid-num
+                next-reel $ reel/TypedReelState :base (:base r) :db (:db outcome) :records (:records r) :merged? $ :merged? r
+              reset! *reel next-reel
+              let
+                  frames $ sync-all-sessions! now-num
+                Result :ok $ rt/StepResult :frames frames :dirty false :reel-length $ rt/to-u32
+                  &list:count $ :records next-reel
+          :examples $ []
+          :schema $ quote $ Fn UInt32 UInt64
+            -> $ Result rt/StepResult rt/EngineError
+            :features :state
+        'on-disconnect $ %{} 'CodeEntry
+          :doc "|Handle WebSocket disconnect and notify interested sessions."
+          :code $ quote $ defwasm-export on-disconnect (sid now-ms)
+            let
+                sid-num $ &+ sid 0
+                now-num $ &+ now-ms 0
+                r @*reel
+                outcome $ model/apply-disconnect (:db r) sid-num
+                next-reel $ reel/TypedReelState :base (:base r) :db (:db outcome) :records (:records r) :merged? $ :merged? r
+              reset! *reel next-reel
+              swap! *client-caches dissoc sid-num
+              let
+                  frames $ sync-all-sessions! now-num
+                Result :ok $ rt/StepResult :frames frames :dirty false :reel-length $ rt/to-u32
+                  &list:count $ :records next-reel
+          :examples $ []
+          :schema $ quote $ Fn UInt32 UInt64
+            -> $ Result rt/StepResult rt/EngineError
+            :features :state
+        'on-message $ %{} 'CodeEntry
+          :doc "|Decode and apply one Tabletwo ws-edn client message."
+          :code $ quote $ defwasm-export on-message (sid payload op-id now-ms)
+            let
+                sid-num $ &+ sid 0
+                now-num $ &+ now-ms 0
+              match (model/parse-reel-op payload)
+                (:err msg)
+                  Result :err $ rt/classify-wire-error msg
+                (:ok action)
+                  let
+                      prev-reel @*reel
+                      dirty $ model/reel-op-mutates-users? (:db prev-reel) action sid-num
+                      next-reel $ reel/reel-reducer-pure prev-reel model/apply-wire-op-db action sid-num op-id now-num true
+                    reset! *reel next-reel
+                    let
+                        frames $ sync-all-sessions! now-num
+                      Result :ok $ rt/StepResult :frames frames :dirty dirty :reel-length $ rt/to-u32
+                        &list:count $ :records next-reel
+          :examples $ []
+          :schema $ quote $ Fn UInt32 String String UInt64
+            -> $ Result rt/StepResult rt/EngineError
+            :features :state
+          :tests $ [] $ %{} 'TestEntry (:name |realtime-session-lifecycle)
+            :code $ quote $ do (init-state |)
+              let
+                  c1 $ .unwrap $ on-connect (rt/to-u32 1) (rt/to-u64 1000)
+                  f1 $ &list:nth (:frames c1) 0
+                assert= 1 $ &list:count $ :frames c1
+                assert= true $ &>=
+                  &str:find-index (:payload f1) "|(:kind :patch)"
+                  , 0
+              let
+                  r2 $ .unwrap $ on-message (rt/to-u32 1) "|{} (:kind :op) (:op :user/sign-up) (:data ([] |wasi-user |pw123))" |op-1 (rt/to-u64 1001)
+                assert= true $ :dirty r2
+                assert= 1 $ &list:count $ :frames r2
+              let
+                  r3 $ .unwrap $ on-message (rt/to-u32 1) "|{} (:kind :op) (:op :article/create) (:data |HelloTable)" |op-2 (rt/to-u64 1002)
+                  snap $ export-snapshot
+                assert= true $ :dirty r3
+                assert= true $ &>= (&str:find-index snap |HelloTable) 0
+              init-state |
+            :tags $ #{} :wasi-server
+        'reload! $ %{} 'CodeEntry (:doc "|Reload hook stub.")
+          :code $ quote $ defn reload! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+        'sync-all-sessions! $ %{} 'CodeEntry
+          :doc "|Compute incremental Tabletwo patch maps for all active sessions."
+          :code $ quote $ defn sync-all-sessions! (now-ms)
+            let
+                r @*reel
+                db $ :db r
+                rlen $ &list:count $ :records r
+                caches @*client-caches
+                init-acc $ SyncAcc :caches caches :frames $ []
+                next-state $ &map:fold-kv (:sessions db) init-acc $ fn (acc sid sess)
+                  let
+                      next-view $ model/project-client-twig db sess rlen now-ms
+                      prev? $ &map:get caches sid
+                      patch? $ model/format-patch-map-frame prev? next-view
+                    match patch?
+                      (:none) acc
+                      (:some payload)
+                        let
+                            next-caches $ assoc (:caches acc) sid next-view
+                            next-frames $ append (:frames acc)
+                              rt/OutboundFrame :sid (rt/to-u32 sid) :payload payload
+                          SyncAcc :caches next-caches :frames next-frames
+              reset! *client-caches $ :caches next-state
+              :frames next-state
+          :examples $ []
+          :schema $ quote $ Fn Number
+            -> $ List rt/OutboundFrame
+            :features :state
+      :ns $ %{} 'NsEntry (:doc |)
+        :code $ quote $ ns app.wasi-server
+          :require (app.wasi-model :as model) (cumulo-reel.core :as reel) (recollect.edn-diff :as edn-diff) (wss.realtime :as rt)

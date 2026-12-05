@@ -6,6 +6,8 @@
   "main": "index.js",
   "scripts": {
     "compile-page": "calcit calcit.cirru js",
+    "build-wasi": "calcit calcit.cirru wasi --world realtime --entry wasi-server --emit-path .calcit/wasi-out",
+    "run-wasi-server": "yarn build-wasi && calcit calcit.cirru --entry wasi-host",
     "release-page": "vite build --base=${VITE_BASE_URL:-./}",
     "watch-page": "calcit calcit.cirru -w"
   },
@@ -26,7 +28,7 @@
     "vite": "^8.2.4"
   },
   "dependencies": {
-    "@calcit/procs": "0.58.2",
+    "@calcit/procs": "0.60.1",
     "escape-html": "^1.0.3",
     "nanoid": "^5.1.5"
   }
