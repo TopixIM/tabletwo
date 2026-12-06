@@ -4,7 +4,7 @@
 
 ## 架构与协议对齐
 
-1. **生态共享闭合能力**（`calcit 0.60.1`、`calcit.std 0.2.72`、`calcit-wss 0.3.0`、`recollect 0.3.22`、`cumulo-reel.calcit 0.3.19`、`bisection-key 0.0.62`）
+1. **生态共享闭合能力**（`calcit 0.61.0`、`calcit.std 0.2.72`、`calcit-wss 0.3.0`、`recollect 0.3.22`、`cumulo-reel.calcit 0.3.19`、`bisection-key 0.0.62`）
    - `calcit.std.cirru-edn`：纯 Static Core Cirru EDN 索引解析与格式化辅助函数，处理客户端 `ws-edn` 报文与持久化 `storage.cirru`。
    - `calcit.std.pure`：`md5` 与 `hex-color-from-seed`，兼容 Native / JS / WASM。
    - `cumulo-reel.core` & `cumulo-reel.realtime`：`TypedReelState`、`reel-reducer-pure`、`CredentialsPair`、`RouterState`、`UserRecord`、`twig-user-view`、`twig-profile-map`。

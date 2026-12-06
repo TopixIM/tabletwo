@@ -133,7 +133,7 @@
           :code $ quote $ defn main! ()
             let
                 highlighter $ js-cast hljs 'app.ffi.highlight/HighlightHost
-              if config/dev? $ load-console-formatter!
+              if config/dev? $ calcit.js/load-console-formatter!
               highlighter .register-language! |clojure clojure-lang
               highlighter .register-language! |bash bash-lang
               highlighter .register-language! |javascript javascript-lang
@@ -168,7 +168,7 @@
               if (field-is? data-map :kind :patch)
                 let
                     changes $ required-field data-map :data
-                  when config/dev? $ js/console.log |Changes $ to-js-data changes
+                  when config/dev? $ js/console.log |Changes $ calcit.js/to-js-data changes
                   let
                       base $ match @*store
                         (:some previous-store) previous-store
@@ -913,7 +913,7 @@
                 let
                     event $ js-ffi.browser/drag-event-host $ :event e
                     data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                      js-nullish->option $ js-get event :data-transfer
+                      js-nullish->option $ calcit.js/js-get event :data-transfer
                   .set-data! data-transfer |text $ str sort-id
                 , &unit
               span
@@ -1337,7 +1337,7 @@
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                          js-nullish->option $ js-get event :data-transfer
+                          js-nullish->option $ calcit.js/js-get event :data-transfer
                         data $ data-transfer .get-data |text
                       event .stop-propagation!
                       if (not= sort-id data)
@@ -1383,7 +1383,7 @@
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                          js-nullish->option $ js-get event :data-transfer
+                          js-nullish->option $ calcit.js/js-get event :data-transfer
                       data-transfer .set-data! |text $ str sort-id
                     , &unit
                   comp-info-list focus-list
