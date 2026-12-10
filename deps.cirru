@@ -6,7 +6,7 @@
     |Respo/alerts.calcit |0.14.19
     |Respo/reel.calcit |0.11.18
     |Respo/respo-feather.calcit |0.6.19
-    |Respo/respo-markdown.calcit |0.9.15
+    |Respo/respo-markdown.calcit |0.9.17
     |Respo/respo-message.calcit |0.4.17
     |Respo/respo-ui.calcit |0.16.12
     |Respo/respo.calcit |0.20.7

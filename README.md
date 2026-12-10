@@ -20,7 +20,7 @@ CLI 与 `@calcit/procs` 配对使用 Calcit 0.61.0，WASI 实时服务端说明�
 
 正式依赖图同时对齐 Cumulo Reel 0.3.17、WS-EDN 0.3.10、Alerts 0.14.17、Recollect 0.3.18 与 JS-FFI 0.2.31；前后端需配套更新。拖拽事件在浏览器宿主边界受检，原有数据传输行为保持。
 
-正式依赖包括 Bisection Key 0.0.62、标准库 0.2.72、Recollect 0.3.22、Cumulo Reel 0.3.19、WS-EDN 0.3.12 和 WSS 0.3.0，均配对 Calcit 0.61.0。服务端与 WASI 宿主扩展构建需匹配的 Rust `1.100.0` 工具链，当前依赖图见 `deps.cirru`。前端资源和服务端脚本使用各自的原部署入口。
+正式依赖包括 Markdown 0.9.17、Bisection Key 0.0.62、标准库 0.2.72、Recollect 0.3.22、Cumulo Reel 0.3.19、WS-EDN 0.3.12 和 WSS 0.3.0，均配对 Calcit 0.61.0。服务端与 WASI 宿主扩展构建需匹配的 Rust `1.100.0` 工具链，当前依赖图见 `deps.cirru`。前端资源和服务端脚本使用各自的原部署入口。
 
 ```sh
 caps --strict --ci
