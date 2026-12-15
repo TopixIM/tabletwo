@@ -50,7 +50,7 @@
                 port $ if (js-present? raw-port) (contract/expect-string "|connection query port" raw-port)
                   str $ :port config/site
                 opened $ fn (event) (simulate-login!) &unit
-                closed $ fn (event) (reset! *store-twig None) (reset! *store None) (js/console.error |Disconnected) &unit
+                closed $ fn (event) (reset! *store-twig None) (reset! *store None) (render-app!) (js/console.error |Disconnected) &unit
               ws-edn.client/ws-connect-typed! (str |ws:// host |: port)
                 ws-edn.client/ClientConfig :retry-base-ms None :retry-max-ms None :retry-jitter None :heartbeat-timeout-ms None :class-mapper $ {}
                 ws-edn.client/ClientCallbacks :on-open (Some opened) :on-close (Some closed) :on-error None :on-data $ Some on-server-data
@@ -65,7 +65,9 @@
               println |Dispatch action
             match action
               (:states cursor state)
-                reset! *states $ update-states @*states cursor state
+                do
+                  reset! *states $ update-states @*states cursor state
+                  render-app!
               (:effect/connect) (connect!)
               _ $ match (encode-op-payload action)
                 (:some payload)
@@ -165,15 +167,6 @@
               highlighter .register-language! |javascript javascript-lang
               render-app!
               connect!
-              add-watch! *store :changes $ fn (store prev)
-                hint-fn $ Fn
-                  Option $ Map Tag schema/WireData
-                  Option $ Map Tag schema/WireData
-                  -> Unit
-                render-app!
-              add-watch! *states :changes $ fn (states pre)
-                hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
-                render-app!
               on-page-touch $ fn ()
                 hint-fn $ Fn $ -> Unit
                 if (.none? @*store) (connect!)
@@ -211,6 +204,7 @@
                                 do
                                   reset! *store-twig $ Some next-twig
                                   reset! *store $ Some next-store
+                                  render-app!
                               (:err msg) (js/console.error "|Failed to decode patched store:" msg)
                           (:err err)
                             js/console.error "|Failed to patch store:" $ edn-diff/twig-patch-error-message err
@@ -219,7 +213,7 @@
               _ $ js/console.warn "|unknown server data kind:" data
             , &unit
           :examples $ []
-          :schema $ quote $ Fn EdnValue (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn EdnValue (-> Unit) (:features :io :js-ffi :state)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             let
@@ -230,17 +224,7 @@
                   .some? $ nil->option client-errors
                   .some? $ nil->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (hide-hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                  add-watch! *store :changes $ fn (store prev)
-                    hint-fn $ Fn
-                      Option $ Map Tag schema/WireData
-                      Option $ Map Tag schema/WireData
-                      -> Unit
-                    render-app!
-                  add-watch! *states :changes $ fn (states prev)
-                    hint-fn $ Fn (Map Tag respo.schema/StateValue) (Map Tag respo.schema/StateValue) (-> Unit)
-                    render-app!
-                  println "|Code updated."
+                do (hide-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -330,16 +314,15 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
-                        .show edit-plugin (alert-dispatch d!)
-                          fn (result)
-                            hint-fn $ Fn String $ -> Unit
-                            println "|as result:" result
-                            let
-                                title $ decode-map-as result String
-                              when
-                                not $ blank? title
-                                d! $ app.schema/Op :article/title $ app.schema/ArticleTitle :id article-id :title title
-                            , &unit
+                        .show edit-plugin d! $ fn (result)
+                          hint-fn $ Fn String $ -> Unit
+                          println "|as result:" result
+                          let
+                              title $ decode-map-as result String
+                            when
+                              not $ blank? title
+                              d! $ app.schema/Op :article/title $ app.schema/ArticleTitle :id article-id :title title
+                          , &unit
                         , &unit
                     space-x 16
                     comp-icon :trash
@@ -350,11 +333,10 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
-                        .show remove-plugin (alert-dispatch d!)
-                          fn ()
-                            hint-fn $ Fn $ -> Unit
-                            d! $ app.schema/Op :article/remove-one article-id
-                            , &unit
+                        .show remove-plugin d! $ fn ()
+                          hint-fn $ Fn $ -> Unit
+                          d! $ app.schema/Op :article/remove-one article-id
+                          , &unit
                         , &unit
                 div
                   {} $ :style $ {}
@@ -420,15 +402,14 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
-                        .show create-plugin (alert-dispatch d!)
-                          fn (result)
-                            hint-fn $ Fn String $ -> Unit
-                            let
-                                title $ decode-map-as result String
-                              when
-                                not $ blank? title
-                                d! $ app.schema/Op :article/create title
-                            , &unit
+                        .show create-plugin d! $ fn (result)
+                          hint-fn $ Fn String $ -> Unit
+                          let
+                              title $ decode-map-as result String
+                            when
+                              not $ blank? title
+                              d! $ app.schema/Op :article/create title
+                          , &unit
                         , &unit
                     <> "|Create Article"
                 .render create-plugin
@@ -494,7 +475,6 @@
             app.style :as style
             respo-alerts.core :refer $ use-confirm use-prompt
             feather.core :refer $ comp-icon comp-i
-            app.util :refer $ alert-dispatch
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'NavigationView $ %{} 'CodeEntry (:doc |)
@@ -901,11 +881,10 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
-                        .show remove-plugin (alert-dispatch d!)
-                          fn ()
-                            hint-fn $ Fn $ -> Unit
-                            d! $ :: :paragraph/remove sort-id
-                            , &unit
+                        .show remove-plugin d! $ fn ()
+                          hint-fn $ Fn $ -> Unit
+                          d! $ :: :paragraph/remove sort-id
+                          , &unit
                         , &unit
                   (:none) None
                 .render remove-plugin
@@ -970,7 +949,6 @@
             app.comp.editor-toolbar :refer $ comp-editor-toolbar
             respo-alerts.core :refer $ use-confirm
             feather.core :refer $ comp-i comp-icon
-            app.util :refer $ alert-dispatch
     'app.comp.editor-toolbar $ %{} 'FileEntry
       :defs $ {}
         'ToolbarCloseProps $ %{} 'CodeEntry (:doc |)
@@ -1997,10 +1975,11 @@
                 hint-fn $ Fn Number app.schema/WireData $ ->
                   MapEntryDecision Number $ Option String
                 MapEntryDecision :keep session-id $ if
-                  or
-                    .none? $ nil->option raw
-                    = raw $ assert-type None app.schema/WireData
-                  , None $ Some (decode-map-as raw String)
+                  .none? $ nil->option raw
+                  , None $ match raw
+                    (String name) (Some name)
+                    (Option opt) opt
+                    _ $ raise "|Expected string member name"
           :examples $ []
           :schema $ quote $ Fn T
             -> $ Map Number $ Option String
@@ -2934,8 +2913,9 @@
                 _ $ do (println "|Unknown op:" op) db
               Map Tag Dynamic
           :examples $ []
-          :schema $ quote $ Fn (Map Tag Dynamic) AnyEnum Number String Number
+          :schema $ quote $ Fn (Map Tag Dynamic) Operation Number String Number
             -> $ Map Tag Dynamic
+            :generics Operation
             :features :io
             :open :decode
           :tests $ []
@@ -3629,40 +3609,6 @@
             app.decode :refer $ required-field field-is?
     'app.util $ %{} 'FileEntry
       :defs $ {}
-        'alert-dispatch $ %{} 'CodeEntry
-          :doc "|Adapts the app dispatch to the Enum callback that respo-alerts plugins call; alerts only emit :states."
-          :code $ quote $ defn alert-dispatch (d!)
-            fn (op)
-              hint-fn $ Fn AnyEnum $ -> Unit
-              match op
-                (:states cursor state)
-                  let
-                      coord $ decode-map-as cursor $ List respo.schema/CoordKey
-                    if
-                      .none? $ nil->option state
-                      d! $ app.schema/Op :states coord nil
-                      d! $ app.schema/Op :states coord $ decode-map-as state app.schema/WireData
-                _ $ eprintln "|Unexpected op from alerts:" op
-              , &unit
-          :examples $ []
-          :schema $ quote $ Fn
-            Fn *dispatch-op (-> Unit) (:features :io :state)
-            -> $ Fn AnyEnum $ -> Unit
-            :features :io :state
-            :open :decode
-          :tests $ [] $ %{} 'TestEntry (:name |converts-legacy-alert-state-to-nominal-op)
-            :code $ quote $ let
-                cursor $ [] :dialog 1
-                state $ {} $ :open? true
-                called? $ ref false
-                dispatch $ fn (op)
-                  hint-fn $ Fn app.schema/Op $ -> Unit
-                  assert= (app.schema/Op :states cursor state) op
-                  reset! called? true
-                  , &unit
-              (alert-dispatch dispatch) (:: :states cursor state)
-              assert= true @called?
-            :tags $ #{} :operation :unit
         'delay-focus! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn delay-focus! (duration target)
             set-timeout!
