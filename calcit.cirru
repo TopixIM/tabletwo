@@ -135,8 +135,8 @@
           :tests $ [] $ %{} 'TestEntry (:name |first-param-or-nil)
             :code $ quote $ do
               assert= |a $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/append-to |a)
-              assert= nil $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :user/log-out)
-              assert= nil $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/prepend)
+              assert= None $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :user/log-out)
+              assert= None $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/prepend)
               assert= ([] |reader |password)
                 app.decode/optional-wire $ encode-op-payload $ app.schema/Op :user/log-in ([] |reader |password)
               assert=
@@ -221,8 +221,8 @@
                 hide-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
               if
                 or
-                  .some? $ nil->option client-errors
-                  .some? $ nil->option server-errors
+                  .some? $ js-nullish->option client-errors
+                  .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
                 do (hide-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
@@ -287,10 +287,12 @@
                 article-title $ read-article-title article
                 article-id $ decode-map-as (required-field article-map :id) 'String
                 focuses-map focuses
-                edit-plugin $ use-prompt (>> states :edit)
+                edit-plugin $ use-prompt-with (>> states :edit)
                   {} (:text "|New title?") (:initial article-title)
-                remove-plugin $ use-confirm (>> states :remove)
+                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
+                remove-plugin $ use-confirm-with (>> states :remove)
                   {} $ :text "|Sure to delete?"
+                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
               div
                 {}
                   :style $ {} (:margin-right 16) (:margin-bottom 16) (:padding "|8px 16px") (:min-width 320) (:cursor :pointer) (:display :inline-block) (:height 80) (:background-color :white) (:border-radius |6px)
@@ -375,8 +377,9 @@
                 focuses $ decode-map-as
                   field-or router-map :focuses $ assert-type ({}) app.schema/WireData
                   Map String $ List $ Map Tag app.schema/WireData
-                create-plugin $ use-prompt (>> states :create)
+                create-plugin $ use-prompt-with (>> states :create)
                   {} (:text "|Title of article:") (:initial |)
+                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
               div
                 {} $ :style $ merge ui/flex
                   {} $ :padding 16
@@ -460,7 +463,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |missing-name-remains-absent)
             :code $ quote $ do
               assert= None $ read-focus-name $ {}
-              assert= None $ read-focus-name $ {} (:name nil)
+              assert= None $ read-focus-name $ {} (:name None)
               assert= (Some |)
                 read-focus-name $ {} $ :name |
             :tags $ #{} :text-boundary :unit
@@ -473,8 +476,8 @@
             respo.core :refer $ defcomp <> >> list-> span div button textarea
             respo.comp.space :refer $ space-x
             app.style :as style
-            respo-alerts.core :refer $ use-confirm use-prompt
             feather.core :refer $ comp-icon comp-i
+            respo-alerts.core :refer $ use-confirm-with use-prompt-with
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'NavigationView $ %{} 'CodeEntry (:doc |)
@@ -587,7 +590,7 @@
                     hint-fn $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
-                    d! $ :: :effect/connect
+                    d! $ app.schema/Op :effect/connect
                 <> "|Socket broken! Click to retry." $ {} (:font-family ui/font-fancy) (:font-weight 100) (:font-size 32)
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
@@ -632,9 +635,7 @@
                   view $ read-navigation-view store
                 assert= false $ :logged-in? view
                 assert= (Some 2) (:count view)
-                assert= |preserved $ match (get store :payload)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
+                assert= (Some |preserved) (get store :payload)
               :tags $ #{} :navigation-view :unit
             %{} 'TestEntry (:name |rejects-untyped-navigation-values)
               :code $ quote $ do
@@ -662,7 +663,7 @@
               :tags $ #{} :navigation-view :unit
             %{} 'TestEntry (:name |explicit-nil-count-is-absent)
               :code $ quote $ let
-                  view $ read-navigation-view $ {} (:logged-in? false) (:count nil)
+                  view $ read-navigation-view $ {} (:logged-in? false) (:count None)
                 assert= None $ :count view
               :tags $ #{} :navigation-view :unit
         'read-reel-length $ %{} 'CodeEntry (:doc |)
@@ -729,7 +730,7 @@
             %{} 'TestEntry (:name |guest-store-has-empty-router)
               :code $ quote $ let
                   view $ read-store-view $ {} (:logged-in? false) (:reel-length 0)
-                    :session $ {} $ :paragraph-id nil
+                    :session $ {} $ :paragraph-id None
                 assert= false $ :logged-in? $ :navigation view
                 assert= ({}) (:router view)
                 assert= None $ :route-name view
@@ -829,10 +830,11 @@
                   Map Tag app.schema/WireData
                 visible? $ .some? editing-id
                 sort-id $ .unwrap-or editing-id |
-                remove-plugin $ use-confirm (>> states :remove)
+                remove-plugin $ use-confirm-with (>> states :remove)
                   {}
                     :style $ {} (:cursor :pointer) (:position :absolute) (:right 8) (:color :red)
                     :text "|Sure to delete?"
+                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
               div
                 {} $ :style $ merge ui/column
                   {} (:transition-duration |200ms) (:transition-timing-function :linear) (:position :relative) (:transition-property :height)
@@ -857,7 +859,7 @@
                               timestamp $ decode-map-as (js/Date.now) 'Number
                               value $ decode-map-as (:value e) 'String
                               state-cursor $ decode-map-as cursor $ List respo.schema/CoordKey
-                            d! $ :: :states state-cursor $ {} (:time timestamp) (:text value)
+                            d! $ app.schema/Op :states state-cursor $ {} (:time timestamp) (:text value)
                             d! $ app.schema/Op :paragraph/content $ app.schema/ParagraphContent :id sort-id :time timestamp :text value
                             , &unit
                         , :on-keydown $ fn (e d!)
@@ -869,7 +871,7 @@
                               js-nullish->option $ :keycode e
                               (:some code) (= code 27)
                               (:none) false
-                            d! $ :: :paragraph/finish-editing sort-id
+                            d! $ app.schema/Op :paragraph/finish-editing sort-id
                           , &unit
                   (:none) None
                 match editing-id
@@ -883,7 +885,7 @@
                           -> Unit
                         .show remove-plugin d! $ fn ()
                           hint-fn $ Fn $ -> Unit
-                          d! $ :: :paragraph/remove sort-id
+                          d! $ app.schema/Op :paragraph/remove sort-id
                           , &unit
                         , &unit
                   (:none) None
@@ -947,8 +949,8 @@
             respo.comp.space :refer $ space-y
             app.style :as style
             app.comp.editor-toolbar :refer $ comp-editor-toolbar
-            respo-alerts.core :refer $ use-confirm
             feather.core :refer $ comp-i comp-icon
+            respo-alerts.core :refer $ use-confirm-with
     'app.comp.editor-toolbar $ %{} 'FileEntry
       :defs $ {}
         'ToolbarCloseProps $ %{} 'CodeEntry (:doc |)
@@ -986,8 +988,8 @@
           :schema $ quote $ Fn respo.schema/StateValue String (-> respo.schema/Component) (:features :io :js-ffi :state)
         'dispatch-editor-close! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch-editor-close! (cursor paragraph-key dispatch!)
-            dispatch! $ :: :paragraph/finish-editing paragraph-key
-            dispatch! $ :: :states cursor nil
+            dispatch! $ app.schema/Op :paragraph/finish-editing paragraph-key
+            dispatch! $ app.schema/Op :states cursor None
             , &unit
           :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) String
@@ -1025,8 +1027,8 @@
                   assert=
                     if
                       = (deref calls) 0
-                      :: :paragraph/finish-editing |c32
-                      :: :states cursor nil
+                      app.schema/Op :paragraph/finish-editing |c32
+                      app.schema/Op :states cursor None
                     , op
                   reset! calls $ inc $ deref calls
                   , &unit
@@ -1111,7 +1113,7 @@
           :schema $ quote $ Fn respo.schema/StateValue (-> respo.schema/Component) (:features :io :js-ffi :state)
         'dispatch-input! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch-input! (cursor state field value dispatch!)
-            dispatch! $ :: :states cursor $ assoc state field (decode-map-as value String)
+            dispatch! $ schema/Op :states cursor $ assoc state field (decode-map-as value String)
             , &unit
           :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag schema/WireData) Tag V
@@ -1176,8 +1178,8 @@
                 Fn *dispatch-op (-> Unit) (:features :io :state)
                 -> Unit
               if signup?
-                dispatch! $ :: :user/sign-up $ [] username password
-                dispatch! $ :: :user/log-in $ [] username password
+                dispatch! $ schema/Op :user/sign-up $ [] username password
+                dispatch! $ schema/Op :user/log-in $ [] username password
               storage-set! (:storage-key config/site)
                 format-cirru-edn $ [] username password
               , &unit
@@ -1207,9 +1209,7 @@
                 assert= | $ :password empty-fields
                 assert= "|用户🌱" $ :username filled
                 assert= "|密钥" $ :password filled
-                assert= false $ match (get source :extra)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
+                assert= (Some false) (get source :extra)
               :tags $ #{} :login-fields :unit
             %{} 'TestEntry (:name |rejects-invalid-and-missing-fields)
               :code $ quote $ do
@@ -1264,7 +1264,7 @@
                       hint-fn $ Fn respo.schema/RespoEvent
                         Fn *dispatch-op (-> Unit) (:features :io :state)
                         -> Unit
-                      d! $ :: :router/change $ {} (:name :home)
+                      d! $ app.schema/Op :router/change $ {} (:name :home)
                       , &unit
                     , :style style-entry
                   <> |Table $ {} $ :font-size 14
@@ -1277,7 +1277,7 @@
                     hint-fn $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
-                    d! $ :: :router/change $ {} (:name :profile)
+                    d! $ app.schema/Op :router/change $ {} (:name :profile)
                     , &unit
                 <> $ if logged-in? |Me |Guest
           :examples $ []
@@ -1286,12 +1286,12 @@
           :code $ quote $ defn navigation-count-text (members-count)
             match members-count
               (:some value) (str value)
-              (:none) (str nil)
+              (:none) |
           :examples $ []
           :schema $ quote $ Fn (Option Number) (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |missing-and-zero-count-display)
             :code $ quote $ do
-              assert= (str nil) (navigation-count-text None)
+              assert= | $ navigation-count-text None
               assert= |0 $ navigation-count-text $ Some 0
               assert= |2 $ navigation-count-text $ Some 2
             :tags $ #{} :navigation-view :unit
@@ -1600,9 +1600,7 @@
           :schema $ quote $ Fn app.schema/WireData (-> respo.schema/Component) (:features :io :js-ffi :state)
         'read-focus-list $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-focus-list (value)
-            if
-              .none? $ nil->option value
-              []
+            if (&= value None) ([])
               decode-map-as value $ List $ Map Tag app.schema/WireData
           :examples $ []
           :schema $ quote $ Fn T
@@ -1613,7 +1611,7 @@
               :name |absent-focus-is-empty-and-numeric-session-key-is-preserved
               :code $ quote $ let
                   record $ {} (:sid 7) (:name "|成员🌱")
-                assert= ([]) (read-focus-list nil)
+                assert= ([]) (read-focus-list None)
                 assert= ([] record)
                   read-focus-list $ [] record
               :tags $ #{} :projection :unit
@@ -1809,7 +1807,7 @@
         'edn->dynamic $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn edn->dynamic (v)
             match v
-              (:nil) nil
+              (:nil) None
               (:bool b) b
               (:number n) n
               (:string s) s
@@ -1845,7 +1843,7 @@
               assert= false $ field-is? ({}) :kind :patch
               assert= false $ field-is?
                 decode-map-as
-                  {} $ :kind nil
+                  {} $ :kind None
                   Map Tag Dynamic
                 , :kind :patch
             :tags $ #{} :decode :unit
@@ -1862,7 +1860,7 @@
                 , :a 0
               assert= 0 $ field-or
                 decode-map-as
-                  {} $ :a nil
+                  {} $ :a None
                   Map Tag Dynamic
                 , :a 0
               assert= 0 $ field-or ({}) :a 0
@@ -1870,10 +1868,6 @@
                 {} $ :a false
                 , :a true
             :tags $ #{} :decode :unit
-        'legacy-wire-nil $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ def legacy-wire-nil nil
-          :examples $ []
-          :schema $ quote Nil
         'option-is? $ %{} 'CodeEntry
           :doc "|True when the Option holds a value equal to expected."
           :code $ quote $ defn option-is? (value expected)
@@ -1894,9 +1888,7 @@
           :code $ quote $ defn optional-field (m k)
             match (get m k)
               (:some value)
-                if
-                  .none? $ nil->option value
-                  , None $ Some value
+                if (&= value None) None $ Some value
               (:none) None
           :examples $ []
           :schema $ quote $ Fn (Map K V) K
@@ -1913,7 +1905,7 @@
                   {} $ :a false
                   , :a
               assert= None $ optional-field
-                {} $ :a nil
+                {} $ :a None
                 , :a
               assert= None $ optional-field ({}) :a
             :tags $ #{} :decode :unit
@@ -1922,7 +1914,7 @@
           :code $ quote $ defn optional-wire (value)
             match value
               (:some item) item
-              (:none) legacy-wire-nil
+              (:none) None
           :examples $ []
           :schema $ quote $ Fn (Option T) (-> Dynamic) (:generics T) (:open :decode)
         'optional-wire-field $ %{} 'CodeEntry (:doc |)
@@ -1930,9 +1922,7 @@
             match (get m k)
               (:some value)
                 if
-                  or
-                    .none? $ nil->option value
-                    = value $ assert-type None app.schema/WireData
+                  = value $ assert-type None app.schema/WireData
                   , None $ Some value
               (:none) None
           :examples $ []
@@ -1956,16 +1946,36 @@
           :code $ quote $ defn present? (value)
             match value
               (:some inner)
-                .some? $ nil->option inner
+                not $ &= inner None
               (:none) false
           :examples $ []
           :schema $ quote $ Fn (Option T) (-> Bool) (:generics T)
           :tests $ [] $ %{} 'TestEntry (:name |nil-inside-some-is-not-present)
             :code $ quote $ do
               assert= true $ present? $ Some |k
-              assert= false $ present? $ Some nil
+              assert= false $ present? $ Some None
               assert= false $ present? None
             :tags $ #{} :decode :unit
+        'read-article-paragraphs $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn read-article-paragraphs (db article-id)
+            match (get db :articles)
+              (:none) ({})
+              (:some articles-raw)
+                match
+                  get
+                    decode-map-as articles-raw $ Map String Dynamic
+                    , article-id
+                  (:none) ({})
+                  (:some article-raw)
+                    let
+                        article $ decode-map-as article-raw $ Map Tag Dynamic
+                      decode-map-as
+                        .unwrap-or (get article :paragraphs) ({})
+                        Map String $ Map Tag Dynamic
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) String
+            -> $ Map String $ Map Tag Dynamic
+            :open :decode
         'read-member-names $ %{} 'CodeEntry
           :doc "|Decode names on the existing wire into optional strings without changing session keys."
           :code $ quote $ defn read-member-names (value)
@@ -1974,12 +1984,10 @@
               fn (session-id raw)
                 hint-fn $ Fn Number app.schema/WireData $ ->
                   MapEntryDecision Number $ Option String
-                MapEntryDecision :keep session-id $ if
-                  .none? $ nil->option raw
-                  , None $ match raw
-                    (String name) (Some name)
-                    (Option opt) opt
-                    _ $ raise "|Expected string member name"
+                MapEntryDecision :keep session-id $ match raw
+                  (String name) (Some name)
+                  (Option opt) opt
+                  _ $ raise "|Expected string member name"
           :examples $ []
           :schema $ quote $ Fn T
             -> $ Map Number $ Option String
@@ -1988,7 +1996,7 @@
             %{} 'TestEntry
               :name |numeric-session-keys-preserve-string-and-absent-names
               :code $ quote $ let
-                  value $ {} (7 "|成员🌱") (0 nil) (8 |)
+                  value $ {} (7 "|成员🌱") (0 None) (8 |)
                 assert=
                   {}
                     7 $ Some "|成员🌱"
@@ -2012,6 +2020,24 @@
             decode-map-as (required-field payload :id) 'String
           :examples $ []
           :schema $ quote $ Fn (Map Tag V) (-> String) (:generics V)
+        'read-session-field $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn read-session-field (db sid k)
+            match (get db :sessions)
+              (:none) None
+              (:some sessions-raw)
+                match
+                  get
+                    decode-map-as sessions-raw $ Map Number Dynamic
+                    , sid
+                  (:none) None
+                  (:some session-raw)
+                    optional-field
+                      decode-map-as session-raw $ Map Tag Dynamic
+                      , k
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) Number Tag
+            -> $ Option Dynamic
+            :open :decode
         'required-field $ %{} 'CodeEntry
           :doc "|Read a field the producer always sends. A missing key raises with the field name; a present value, even nil, is returned for the caller to decode."
           :code $ quote $ defn required-field (m k)
@@ -2026,8 +2052,8 @@
               assert= 1 $ required-field
                 {} $ :a 1
                 , :a
-              assert= nil $ required-field
-                {} $ :a nil
+              assert= None $ required-field
+                {} $ :a None
                 , :a
               assert= true $ try
                 do
@@ -2093,6 +2119,52 @@
           :examples $ []
           :schema $ quote $ Fn edn-diff/TwigVal
             -> $ Result (Map Tag app.schema/WireData) String
+        'update-article $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn update-article (db article-id f)
+            let
+                articles $ decode-map-as
+                  .unwrap-or (get db :articles) ({})
+                  Map String Dynamic
+                article $ decode-map-as
+                  .unwrap-or (get articles article-id) ({})
+                  Map Tag Dynamic
+              assoc db :articles $ assoc articles article-id $ f article
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) String
+            Fn (Map Tag Dynamic)
+              -> $ Map Tag Dynamic
+            -> $ Map Tag Dynamic
+            :open :decode
+        'update-article-paragraphs $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn update-article-paragraphs (db article-id f)
+            update-article db article-id $ fn (article)
+              let
+                  paragraphs $ decode-map-as
+                    .unwrap-or (get article :paragraphs) ({})
+                    Map String Dynamic
+                assoc article :paragraphs $ f paragraphs
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) String
+            Fn (Map String Dynamic)
+              -> $ Map String Dynamic
+            -> $ Map Tag Dynamic
+            :open :decode
+        'update-session $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn update-session (db sid f)
+            let
+                sessions $ decode-map-as
+                  .unwrap-or (get db :sessions) ({})
+                  Map Number Dynamic
+                session $ decode-map-as
+                  .unwrap-or (get sessions sid) ({})
+                  Map Tag Dynamic
+              assoc db :sessions $ assoc sessions sid $ f session
+          :examples $ []
+          :schema $ quote $ Fn (Map Tag Dynamic) Number
+            Fn (Map Tag Dynamic)
+              -> $ Map Tag Dynamic
+            -> $ Map Tag Dynamic
+            :open :decode
       :ns $ %{} 'NsEntry
         :doc "|Field readers for untyped EDN maps crossing the client/server boundary."
         :code $ quote $ ns app.decode
@@ -2147,7 +2219,7 @@
           :schema $ quote StructDef
         'Op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum Op
-            :states (List respo.schema/CoordKey) (JsNullish app.schema/WireData)
+            :states (List respo.schema/CoordKey) respo.schema/StateValue
             :effect/connect
             :session/connect
             :session/disconnect
@@ -2177,6 +2249,10 @@
           :code $ quote $ defstruct ParagraphContent (:id String) (:time Number) (:text String)
           :examples $ []
           :schema $ quote StructDef
+        'ServerOp $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum ServerOp (:generics T) (:session/connect T) (:session/disconnect T) (:session/remove-message T) (:user/log-in T) (:user/sign-up T) (:user/log-out T) (:session/view-article T) (:router/change T) (:paragraph/prepend T) (:paragraph/append-to T) (:paragraph/content T) (:paragraph/remove T) (:paragraph/move T) (:paragraph/edit T) (:paragraph/finish-editing T) (:article/create T) (:article/remove-one T) (:article/title T) (:reel/reset T) (:reel/merge T) (:unknown T)
+          :examples $ []
+          :schema $ quote EnumDef
         'WireData $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion WireData Bool Number String Tag Symbol (Option String) (List app.schema/WireData) (Set app.schema/WireData) (Map app.schema/WireData app.schema/WireData)
           :examples $ []
@@ -2187,11 +2263,11 @@
           :schema $ quote UnionDef
         'article $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def article
-            {} (:id nil)
+            {} (:id None)
               :paragraphs $ noted paragraph $ {}
               :title |
           :examples $ []
-          :schema $ quote $ Map Tag (JsNullish WireData)
+          :schema $ quote $ Map Tag WireData
         'database $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def database
             {}
@@ -2199,17 +2275,45 @@
               :users $ noted user $ {}
               :articles $ noted article $ {}
           :examples $ []
-          :schema $ quote $ Map Tag (JsNullish WireData)
+          :schema $ quote $ Map Tag WireData
+        'make-server-op $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn make-server-op (op op-data)
+            match op
+              :session/connect $ ServerOp :session/connect op-data
+              :session/disconnect $ ServerOp :session/disconnect op-data
+              :session/remove-message $ ServerOp :session/remove-message op-data
+              :user/log-in $ ServerOp :user/log-in op-data
+              :user/sign-up $ ServerOp :user/sign-up op-data
+              :user/log-out $ ServerOp :user/log-out op-data
+              :session/view-article $ ServerOp :session/view-article op-data
+              :router/change $ ServerOp :router/change op-data
+              :paragraph/prepend $ ServerOp :paragraph/prepend op-data
+              :paragraph/append-to $ ServerOp :paragraph/append-to op-data
+              :paragraph/content $ ServerOp :paragraph/content op-data
+              :paragraph/remove $ ServerOp :paragraph/remove op-data
+              :paragraph/move $ ServerOp :paragraph/move op-data
+              :paragraph/edit $ ServerOp :paragraph/edit op-data
+              :paragraph/finish-editing $ ServerOp :paragraph/finish-editing op-data
+              :article/create $ ServerOp :article/create op-data
+              :article/remove-one $ ServerOp :article/remove-one op-data
+              :article/title $ ServerOp :article/title op-data
+              :reel/reset $ ServerOp :reel/reset op-data
+              :reel/merge $ ServerOp :reel/merge op-data
+              _ $ ServerOp :unknown op-data
+          :examples $ []
+          :schema $ quote $ Fn Tag T
+            -> $ ServerOp T
+            :generics T
         'notification $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def notification
-            {} (:id nil) (:kind nil) (:text nil)
+            {} (:id None) (:kind None) (:text None)
           :examples $ []
-          :schema $ quote $ Map Tag Nil
+          :schema $ quote $ Map Tag WireData
         'paragraph $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def paragraph
-            {} (:id nil) (:content |) (:time nil)
+            {} (:id None) (:content |) (:time None)
           :examples $ []
-          :schema $ quote $ Map Tag (JsNullish WireData)
+          :schema $ quote $ Map Tag WireData
         'read-patch-changes $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-patch-changes (value)
             match value
@@ -2275,26 +2379,26 @@
               :tags $ #{} :input-boundary :unit
         'router $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def router
-            {} (:name nil) (:title nil)
+            {} (:name None) (:title None)
               :data $ {}
-              :router nil
+              :router None
           :examples $ []
-          :schema $ quote $ Map Tag (JsNullish WireData)
+          :schema $ quote $ Map Tag WireData
         'session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def session
-            {} (:user-id nil) (:id nil) (:nickname nil)
+            {} (:user-id None) (:id None) (:nickname None)
               :router $ {} (:name :home)
                 :data $ {}
               :messages $ {}
-              :paragraph-id nil
-              :article-id nil
+              :paragraph-id None
+              :article-id None
           :examples $ []
-          :schema $ quote $ Map Tag (JsNullish WireData)
+          :schema $ quote $ Map Tag WireData
         'user $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def user
-            {} (:name nil) (:id nil) (:nickname nil) (:avatar nil) (:password nil)
+            {} (:name None) (:id None) (:nickname None) (:avatar None) (:password None)
           :examples $ []
-          :schema $ quote $ Map Tag Nil
+          :schema $ quote $ Map Tag WireData
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
           :require $ recollect.edn-diff :as edn-diff
@@ -2330,7 +2434,7 @@
           :tests $ [] $ %{} 'TestEntry (:name |payload-or-nil)
             :code $ quote $ do
               assert= |p $ action-data-from-wire $ {} (:kind :op) (:data |p)
-              assert= nil $ action-data-from-wire $ {} (:kind :op)
+              assert= None $ action-data-from-wire $ {} (:kind :op)
             :tags $ #{} :input-boundary :unit
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op op-data sid)
@@ -2339,14 +2443,14 @@
                 op-time $ calcit.std.date/get-timestamp $ get-time!
               if config/dev? $ println |Dispatch! (str op) op-data sid
               if (= op :effect/persist) (persist-db!)
-                reset! *reel $ reel-reducer @*reel updater (:: op op-data) sid op-id op-time config/dev?
+                reset! *reel $ reel-reducer @*reel updater (schema/make-server-op op op-data) sid op-id op-time config/dev?
               , &unit
           :examples $ []
           :schema $ quote $ Fn Tag Dynamic Number (-> Unit) (:features :io :state) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |unit-result-preserves-state-transition)
             :code $ quote $ let
                 reel-before @*reel
-                dispatch-result $ dispatch! :unknown nil 42
+                dispatch-result $ dispatch! :unknown None 42
                 reel-after @*reel
               reset! *reel reel-before
               assert= &unit dispatch-result
@@ -2357,6 +2461,53 @@
                   count $ :records reel-before
                 count $ :records reel-after
             :tags $ #{} :server-effect :unit
+        'dynamic->twig-val $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn dynamic->twig-val (v)
+            cond
+                &= v None
+                edn-diff/TwigVal :nil
+              (bool? v)
+                edn-diff/TwigVal :bool $ decode-map-as v 'Bool
+              (number? v)
+                edn-diff/TwigVal :number $ decode-map-as v 'Number
+              (string? v)
+                edn-diff/TwigVal :string $ decode-map-as v 'String
+              (tag? v)
+                edn-diff/TwigVal :tag $ slice
+                  str $ decode-map-as v Tag
+                  , 1
+              (list? v)
+                edn-diff/TwigVal :list $ map
+                  decode-map-as v $ List Dynamic
+                  , dynamic->twig-val
+              (map? v)
+                let
+                    m $ decode-map-as v $ Map Dynamic Dynamic
+                    init $ []
+                  edn-diff/TwigVal :map $ foldl (map-entries m) init $ fn (acc pair)
+                    let
+                        raw-k $ :key pair
+                        k $ cond
+                            tag? raw-k
+                            edn-diff/TwigKey :tag $ slice
+                              str $ decode-map-as raw-k Tag
+                              , 1
+                          (string? raw-k)
+                            edn-diff/TwigKey :string $ decode-map-as raw-k 'String
+                          (number? raw-k)
+                            edn-diff/TwigKey :number $ decode-map-as raw-k 'Number
+                          true $ raise $ str "|Unsupported TwigKey: " raw-k
+                      append acc $ edn-diff/TwigEntry :key k :val $ dynamic->twig-val (:value pair)
+              true $ match
+                try-decode-map-as v $ Option Dynamic
+                (:ok opt)
+                  match opt
+                    (:some inner) (dynamic->twig-val inner)
+                    (:none) (edn-diff/TwigVal :nil)
+                (:err _)
+                  raise $ str "|Unsupported TwigVal: " v
+          :examples $ []
+          :schema $ quote $ Fn Dynamic (-> edn-diff/TwigVal) (:open :decode)
         'get-backup-path! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn get-backup-path! ()
             let
@@ -2456,7 +2607,7 @@
               fn (data)
                 match data
                   (:connect sid)
-                    do (dispatch! :session/connect nil sid) (println "|New client.")
+                    do (dispatch! :session/connect None sid) (println "|New client.")
                   (:message sid msg)
                     match (app.decode/parse-edn-map msg)
                       (:ok action)
@@ -2468,7 +2619,7 @@
                           println "|unknown action:" action
                       (:err err) (println "|Invalid client message:" err)
                   (:disconnect sid)
-                    do (println "|Client closed!") (dispatch! :session/disconnect nil sid)
+                    do (println "|Client closed!") (dispatch! :session/disconnect None sid)
                   _ $ println "|unknown data:" data
           :examples $ []
           :schema $ quote $ Fn Number (-> FfiTask) (:features :io :state) (:open :decode)
@@ -2486,36 +2637,32 @@
                   reel-state reel
                   db $ :db reel-state
                   records $ :records reel-state
-                  session $ match
-                    get-in db $ [] :sessions sid
-                    (:ok s) (Some s)
-                    (:err _e) None
+                  session $ match (get db :sessions)
+                    (:some sessions-raw)
+                      get
+                        decode-map-as sessions-raw $ Map Number Dynamic
+                        , sid
+                    (:none) None
                   new-store $ twig-container db session records
-                match
-                  edn:parse $ format-cirru-edn new-store
-                  (:err err) (println "|Failed to serialize twig:" err)
-                  (:ok edn-val)
-                    match (edn-diff/edn->twig-val edn-val)
-                      (:err err) (println "|Failed to convert twig:" err)
-                      (:ok new-twig)
-                        let
-                            old-twig $ match (get @*client-caches sid)
-                              (:some prev) prev
-                              (:none) (edn-diff/TwigVal :nil)
-                            changes $ edn-diff/diff-twig-val old-twig new-twig
-                          when
-                            not $ empty? changes
-                            wss-send! sid $ &str:concat "|{} (:kind :patch) (:data ([] " $ &str:concat
-                              edn-diff/join-spaces $ edn-diff/fmt-change-list changes 0 (&list:count changes) ([])
-                              , "|))"
-                            swap! *client-caches assoc sid new-twig
+                  new-twig $ dynamic->twig-val new-store
+                  old-twig $ match (get @*client-caches sid)
+                    (:some prev) prev
+                    (:none) (edn-diff/TwigVal :nil)
+                  changes $ edn-diff/diff-twig-val old-twig new-twig
+                when
+                  not $ empty? changes
+                  wss-send! sid $ &str:concat "|{} (:kind :patch) (:data ([] " $ &str:concat
+                    edn-diff/join-spaces $ edn-diff/fmt-change-list changes 0 (&list:count changes) ([])
+                    , "|))"
+                  swap! *client-caches assoc sid new-twig
               , &unit
             , &unit
           :examples $ []
           :schema $ quote $ Fn
             ReelState $ Map Tag Dynamic
             -> Unit
-            :features :io :js-ffi :state
+            :features :io :state
+            :open :decode
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.server
           :require (app.schema :as schema)
@@ -2565,9 +2712,11 @@
               (:some user-id) (read-user-name users user-id)
               (:none) None
           :examples $ []
-          :schema $ quote $ Fn (Map String UserValue) (Map Tag SessionValue)
+          :schema $ quote $ Fn
+            Map String $ Map Tag FieldValue
+            Map Tag SessionValue
             -> $ Option String
-            :generics UserValue SessionValue
+            :generics FieldValue SessionValue
           :tests $ [] $ %{} 'TestEntry (:name |guest-and-member-sessions)
             :code $ quote $ let
                 users $ {} $ |u
@@ -2575,32 +2724,36 @@
               assert= (Some "|用户🐈")
                 read-session-user-name users $ {} $ :user-id |u
               assert= None $ read-session-user-name users $ decode-map-as
-                {} $ :user-id nil
+                {} $ :user-id None
                 Map Tag Dynamic
               assert= None $ read-session-user-name users $ {}
             :tags $ #{} :projection :unit
         'read-user-name $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn read-user-name (users user-id)
-            if
-              .none? $ nil->option user-id
-              , None $ let
-                  id $ decode-map-as user-id 'String
-                match
-                  get-in users $ [] id :name
-                  (:err _e) None
-                  (:ok value)
-                    Some $ decode-map-as value 'String
+            if (&= user-id None) None $ let
+                id $ decode-map-as user-id 'String
+              match (get users id)
+                (:none) None
+                (:some user-map)
+                  match (optional-field user-map :name)
+                    (:none) None
+                    (:some value)
+                      Some $ decode-map-as value 'String
           :examples $ []
-          :schema $ quote $ Fn (Map String UserValue) UserId
-            -> $ Option String
-            :generics UserValue UserId
+          :schema $ quote $ Fn
+            Map String $ Map Tag FieldValue
+            , UserId
+              -> $ Option String
+              :generics FieldValue UserId
           :tests $ []
             %{} 'TestEntry (:name |user-name-preserves-guest-missing-and-unicode)
               :code $ quote $ let
-                  users $ {}
-                    |u $ {} $ :name "|用户🐈"
-                    |empty $ {} $ :name nil
-                assert= None $ read-user-name users nil
+                  users $ decode-map-as
+                    {}
+                      |u $ {} $ :name "|用户🐈"
+                      |empty $ {} $ :name None
+                    Map String $ Map Tag Dynamic
+                assert= None $ read-user-name users None
                 assert= None $ read-user-name users |missing
                 assert= None $ read-user-name users |empty
                 assert= (Some "|用户🐈") (read-user-name users |u)
@@ -2680,9 +2833,14 @@
                               {}
                                 :article $ match article-id
                                   (:some id)
-                                    result:unwrap-or
-                                      get-in db-map $ [] :articles id
-                                      {}
+                                    match (get db-map :articles)
+                                      (:some articles-raw)
+                                        .unwrap-or
+                                          get
+                                            decode-map-as articles-raw $ Map String Dynamic
+                                            decode-map-as id String
+                                          {}
+                                      (:none) ({})
                                   (:none) ({})
                                 :paragraph-id $ paragraph-id-to-wire session-map
                                 :focuses $ twig-focuses :paragraph-id sessions users
@@ -2702,34 +2860,24 @@
             %{} 'TestEntry
               :name |guest-projection-retains-session-and-record-count
               :code $ quote $ let
-                  session-value $ {} (:user-id nil)
+                  session-value $ {} (:user-id None)
                     :router $ {} $ :name :home
                     :guest-field |preserved
                   db $ {}
                     :sessions $ {} $ 7 session-value
                     :users $ {}
                   projection $ twig-container db (Some session-value) ([] |record-a |record-b)
-                assert= false $ match (get projection :logged-in?)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert= 2 $ match (get projection :reel-length)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert= session-value $ match (get projection :session)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert= nil $ match (get projection :color)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert= nil $ match (get projection :count)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
+                assert= (Some false) (get projection :logged-in?)
+                assert= (Some 2) (get projection :reel-length)
+                assert= (Some session-value) (get projection :session)
+                assert= None $ get projection :color
+                assert= None $ get projection :count
               :tags $ #{} :business :unit
             %{} 'TestEntry (:name |rejects-non-list-records-before-db-access)
               :code $ quote $ assert= true
                 try
                   do
-                    twig-container nil None $ {}
+                    twig-container None None $ {}
                     , false
                   fn (message)
                     hint-fn $ Fn String $ -> Bool
@@ -2760,9 +2908,10 @@
                         article-id $ required-field session-map router-id
                         user-id $ decode-map-as (required-field session-map :user-id) 'String
                       {} (:id article-id)
-                        :name $ result:unwrap-or
-                          get-in users-map $ [] user-id :name
-                          , nil
+                        :name $ match (get users-map user-id)
+                          (:none) None
+                          (:some user-map)
+                            .unwrap-or (get user-map :name) None
                         :sid k
                   group-by $ fn (x)
                     hint-fn $ Fn (Map Tag Dynamic) (-> String)
@@ -2796,7 +2945,7 @@
           :schema $ quote $ Fn (Option Dynamic)
             Map Number $ Map Tag Dynamic
             Map String $ Map Tag Dynamic
-            -> $ Map Number $ JsNullish String
+            -> $ Map Number app.schema/WireData
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |member-and-profile-keep-session-keys)
             :code $ quote $ let
@@ -2833,17 +2982,16 @@
           :schema $ quote $ Fn
             Map Number $ Map Tag Dynamic
             Map String $ Map Tag Dynamic
-            -> $ Map Number $ JsNullish String
+            -> $ Map Number app.schema/WireData
             :open :decode
         'user-name-to-wire $ %{} 'CodeEntry
           :doc "|Wire encoder for member/profile maps: the client renders a nil name as an empty span."
           :code $ quote $ defn user-name-to-wire (user-name)
             match user-name
               (:some value) value
-              (:none) nil
+              (:none) None
           :examples $ []
-          :schema $ quote $ Fn (Option String)
-            -> $ JsNullish String
+          :schema $ quote $ Fn (Option String) (-> app.schema/WireData)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.twig.container
           :require
@@ -2926,28 +3074,16 @@
                     :sessions $ {}
                     :users $ {} $ |u-1
                       {} $ :name |Ada
-                  connected $ updater db (:: :session/connect nil) 42 |op-1 1
+                  connected $ updater db (schema/ServerOp :session/connect None) 42 |op-1 1
                   sessions $ decode-map-as
-                    match (get connected :sessions)
-                      (:some lookup-value) lookup-value
-                      (:none) nil
+                    .unwrap-or (get connected :sessions) ({})
                     Map Number Dynamic
                   session-value $ decode-map-as
-                    match (get sessions 42)
-                      (:some lookup-value) lookup-value
-                      (:none) nil
+                    .unwrap-or (get sessions 42) ({})
                     Map Tag Dynamic
-                assert= 42 $ match (get session-value :id)
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert=
-                  match (get db :users)
-                    (:some lookup-value) lookup-value
-                    (:none) nil
-                  match (get connected :users)
-                    (:some lookup-value) lookup-value
-                    (:none) nil
-                assert= db $ updater connected (:: :session/disconnect nil) 42 |op-2 2
+                assert= (Some 42) (get session-value :id)
+                assert= (get db :users) (get connected :users)
+                assert= db $ updater connected (schema/ServerOp :session/disconnect None) 42 |op-2 2
               :tags $ #{} :unit :updater
             %{} 'TestEntry (:name |legacy-edit-maps-update-article-and-paragraph)
               :code $ quote $ let
@@ -2959,17 +3095,22 @@
                         :paragraphs $ {} $ |p
                           {} $ :content |before
                   titled $ updater db
-                    :: :article/title $ {} (:id |a) (:title "|标题🐈")
+                    schema/ServerOp :article/title $ {} (:id |a) (:title "|标题🐈")
                     , 42 |title 1
                   edited $ updater titled
-                    :: :paragraph/content $ {} (:id |p) (:time 2) (:text "|正文🌱")
+                    schema/ServerOp :paragraph/content $ {} (:id |p) (:time 2) (:text "|正文🌱")
                     , 42 |edit 2
-                assert= (Result :ok "|标题🐈")
-                  get-in edited $ [] :articles |a :title
-                assert= (Result :ok "|正文🌱")
-                  get-in edited $ [] :articles |a :paragraphs |p :content
-                assert= (Result :ok 2)
-                  get-in edited $ [] :articles |a :paragraphs |p :time
+                  articles $ decode-map-as
+                    .unwrap-or (get edited :articles) ({})
+                    Map String Dynamic
+                  article $ decode-map-as
+                    .unwrap-or (get articles |a) ({})
+                    Map Tag Dynamic
+                  paras $ app.decode/read-article-paragraphs edited |a
+                  para $ .unwrap-or (get paras |p) ({})
+                assert= (Some "|标题🐈") (get article :title)
+                assert= (Some "|正文🌱") (get para :content)
+                assert= (Some 2) (get para :time)
               :tags $ #{} :unit :updater
             %{} 'TestEntry (:name |unknown-operation-preserves-root-map)
               :code $ quote $ let
@@ -2977,7 +3118,7 @@
                     :sessions $ {} $ 42
                       {} $ :id 42
                     :users $ {}
-                assert= db $ updater db (:: :unknown nil) 42 |op 1
+                assert= db $ updater db (schema/ServerOp :unknown None) 42 |op 1
               :tags $ #{} :unit :updater
             %{} 'TestEntry
               :name |removal-preserves-numeric-session-and-other-messages
@@ -2993,10 +3134,10 @@
                     :users $ {} $ |u-1
                       {} $ :name |Ada
                     :sessions $ {} (42 current-session) (7 other-session)
-                  expected $ assoc-in db ([] :sessions 42 :messages)
-                    {} $ |m-2 second
+                  expected $ app.decode/update-session db 42 $ fn (session)
+                    assoc session :messages $ {} $ |m-2 second
                 assert= expected $ updater db
-                  :: :session/remove-message $ {} (:id |m-1) (:index 1) (:time 3)
+                  schema/ServerOp :session/remove-message $ {} (:id |m-1) (:index 1) (:time 3)
                   , 42 |op 1
               :tags $ #{} :message :unit
             %{} 'TestEntry (:name |removal-rejects-invalid-payload-and-message-key)
@@ -3005,15 +3146,15 @@
                     hint-fn $ Fn Dynamic $ -> Bool
                     try
                       do
-                        updater ({}) (:: :session/remove-message payload) 42 |op 1
+                        updater ({}) (schema/ServerOp :session/remove-message payload) 42 |op 1
                         , false
                       fn (message)
                         hint-fn $ Fn String $ -> Bool
                         , true
-                assert= true $ rejected? nil
+                assert= true $ rejected? None
                 assert= true $ rejected? $ {}
                 assert= true $ rejected? $ {} (:id 42)
-                assert= true $ rejected? $ {} (:id nil)
+                assert= true $ rejected? $ {} (:id None)
               :tags $ #{} :message :unit
             %{} 'TestEntry
               :name |move-preserves-content-and-updates-numeric-session-cursor
@@ -3026,30 +3167,28 @@
                         |a $ {} (:content |first) (:time 0)
                         |b $ {} (:content |second) (:time 0)
                   next-db $ updater original
-                    :: :paragraph/move $ {} (:target |b) (:base |a)
+                    schema/ServerOp :paragraph/move $ {} (:target |b) (:base |a)
                     , 7 |move-op 1
-                  paragraphs $ decode-map-as
-                      get-in next-db $ [] :articles |article :paragraphs
-                      , .unwrap-or nil
-                    Map String Dynamic
+                  paragraphs $ app.decode/read-article-paragraphs next-db |article
                   cursor $ decode-map-as
-                      get-in next-db $ [] :sessions 7 :paragraph-id
-                      , .unwrap-or nil
+                    .unwrap-or (app.decode/read-session-field next-db 7 :paragraph-id) |
                     , 'String
                   rejected? $ fn (payload)
                     try
                       do
-                        updater original (:: :paragraph/move payload) 7 |move-op 1
+                        updater original (schema/ServerOp :paragraph/move payload) 7 |move-op 1
                         , false
                       fn (message) true
                 assert= 2 $ paragraphs.len
                 assert= false $ paragraphs.contains-key? |b
-                assert= |second $
-                  get-in paragraphs $ [] cursor :content
-                  , .unwrap-or nil
-                assert= |first $
-                  get-in paragraphs $ [] |a :content
-                  , .unwrap-or nil
+                assert= (Some |second)
+                  get
+                    .unwrap-or (get paragraphs cursor) ({})
+                    , :content
+                assert= (Some |first)
+                  get
+                    .unwrap-or (get paragraphs |a) ({})
+                    , :content
                 assert= true $ rejected? $ {} (:base |a)
                 assert= true $ rejected? $ {} (:target |b)
               :tags $ #{} :business :unit
@@ -3057,7 +3196,7 @@
               :code $ quote $ assert= true
                 try
                   do
-                    updater ({}) (:: :paragraph/append-to 9) 7 |new-id 42
+                    updater ({}) (schema/ServerOp :paragraph/append-to 9) 7 |new-id 42
                     , false
                   fn (message)
                     hint-fn $ Fn String $ -> Bool
@@ -3074,41 +3213,36 @@
                     :users $ {}
                     :articles $ {} $ |a
                       {} $ :paragraphs $ {} (base-key original)
-                  next-db $ updater db (:: :paragraph/append-to base-key) 7 |new-id 42
+                  next-db $ updater db (schema/ServerOp :paragraph/append-to base-key) 7 |new-id 42
                   new-key $ decode-map-as
-                    result:unwrap-or
-                      get-in next-db $ [] :sessions 7 :paragraph-id
-                      , nil
+                    .unwrap-or (app.decode/read-session-field next-db 7 :paragraph-id) |
                     , 'String
-                  paragraphs $ result:unwrap-or
-                    get-in next-db $ [] :articles |a :paragraphs
-                    , nil
-                  paragraphs-map $ decode-map-as paragraphs $ Map String Dynamic
+                  paragraphs-map $ app.decode/read-article-paragraphs next-db |a
+                  orig-paragraphs $ app.decode/read-article-paragraphs db |a
                 assert= 2 $ count paragraphs-map
-                assert= original $ result:unwrap-or
-                  get-in next-db $ [] :articles |a :paragraphs base-key
-                  , nil
+                assert= (Some original) (get paragraphs-map base-key)
                 assert= false $ = base-key new-key
                 assert=
-                  {} (:id |new-id) (:time 42) (:content |)
-                  result:unwrap-or
-                    get-in next-db $ [] :articles |a :paragraphs new-key
-                    , nil
-                assert= original $ result:unwrap-or
-                  get-in db $ [] :articles |a :paragraphs base-key
-                  , nil
+                  Some $ {} (:id |new-id) (:time 42) (:content |)
+                  get paragraphs-map new-key
+                assert= (Some original) (get orig-paragraphs base-key)
               :tags $ #{} :business :unit
             %{} 'TestEntry (:name |article-create-requires-text)
               :code $ quote $ let
                   db $ {}
                     :sessions $ {}
                     :articles $ {}
-                  updated $ updater db (:: :article/create "|标题🌱") 7 |a-1 1
-                assert= (Result :ok "|标题🌱")
-                  get-in updated $ [] :articles |a-1 :title
+                  updated $ updater db (schema/ServerOp :article/create "|标题🌱") 7 |a-1 1
+                  articles $ decode-map-as
+                    .unwrap-or (get updated :articles) ({})
+                    Map String Dynamic
+                  article $ decode-map-as
+                    .unwrap-or (get articles |a-1) ({})
+                    Map Tag Dynamic
+                assert= (Some "|标题🌱") (get article :title)
                 assert= true $ try
                   do
-                    updater db (:: :article/create 9) 7 |a-2 2
+                    updater db (schema/ServerOp :article/create 9) 7 |a-2 2
                     , false
                   fn (message) true
               :tags $ #{} :business :unit
@@ -3121,9 +3255,9 @@
                     try
                       do (updater db op 7 |operation 1) false
                       fn (message) true
-                assert= true $ rejected? $ :: :article/remove-one 9
-                assert= true $ rejected? $ :: :paragraph/remove 9
-                assert= true $ rejected? $ :: :paragraph/edit 9
+                assert= true $ rejected? $ schema/ServerOp :article/remove-one 9
+                assert= true $ rejected? $ schema/ServerOp :paragraph/remove 9
+                assert= true $ rejected? $ schema/ServerOp :paragraph/edit 9
               :tags $ #{} :business :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
@@ -3132,16 +3266,16 @@
       :defs $ {}
         'change-title $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn change-title (db edit sid op-id op-time)
-            assoc-in db
-              [] :articles (:id edit) :title
-              :title edit
+            app.decode/update-article db (:id edit)
+              fn (article)
+                assoc article :title $ :title edit
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) schema/ArticleTitle Number String Number
             -> $ Map Tag Dynamic
             :open :decode
         'create $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create (db op-data sid op-id op-time)
-            assoc-in db ([] :articles op-id)
+            app.decode/update-article db op-id $ fn (_article)
               merge schema/article $ {} (:id op-id) (:title op-data)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
@@ -3165,23 +3299,17 @@
           :schema $ quote StructDef
         'append-to $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn append-to (db base-key sid op-id op-time)
-            let
-                article-id $ result:unwrap-or
-                  get-in db $ [] :sessions sid :article-id
-                  , nil
-                paragraphs $ decode-map-as
-                  result:unwrap-or
-                    get-in db $ [] :articles article-id :paragraphs
-                    {}
-                  Map String $ Map Tag Dynamic
-                new-key $ bisection-util/key-after paragraphs base-key
-              -> db
-                update-in ([] :articles article-id :paragraphs)
-                  fn (paragraphs)
-                    assoc
-                      .unwrap-or paragraphs $ {}
-                      , new-key $ merge schema/paragraph $ {} (:id op-id) (:time op-time)
-                assoc-in ([] :sessions sid :paragraph-id) new-key
+            match (app.decode/read-session-field db sid :article-id)
+              (:none) db
+              (:some raw-article-id)
+                let
+                    article-id $ decode-map-as raw-article-id 'String
+                    paragraphs $ app.decode/read-article-paragraphs db article-id
+                    new-key $ bisection-util/key-after paragraphs base-key
+                  -> db
+                    app.decode/update-article-paragraphs article-id $ fn (paras)
+                      assoc paras new-key $ merge schema/paragraph $ {} (:id op-id) (:time op-time)
+                    app.decode/update-session sid $ fn (session) (assoc session :paragraph-id new-key)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
             -> $ Map Tag Dynamic
@@ -3189,20 +3317,28 @@
         'edit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn edit (db op-data sid op-id op-time)
             let
-                article-id $ result:unwrap-or
-                  get-in db $ [] :sessions sid :article-id
-                  , nil
                 paragraph-id op-data
-              -> db
-                assoc-in ([] :articles article-id :paragraphs paragraph-id :time) op-time
-                assoc-in ([] :sessions sid :paragraph-id) paragraph-id
+              match (app.decode/read-session-field db sid :article-id)
+                (:none)
+                  app.decode/update-session db sid $ fn (session) (assoc session :paragraph-id paragraph-id)
+                (:some raw-article-id)
+                  let
+                      article-id $ decode-map-as raw-article-id 'String
+                    -> db
+                      app.decode/update-article-paragraphs article-id $ fn (paras)
+                        let
+                            para $ decode-map-as
+                              .unwrap-or (get paras paragraph-id) ({})
+                              Map Tag Dynamic
+                          assoc paras paragraph-id $ assoc para :time op-time
+                      app.decode/update-session sid $ fn (session) (assoc session :paragraph-id paragraph-id)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
             -> $ Map Tag Dynamic
             :open :decode
         'finish-editing $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn finish-editing (db sid)
-            -> db $ assoc-in ([] :sessions sid :paragraph-id) nil
+            app.decode/update-session db sid $ fn (session) (assoc session :paragraph-id None)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) Number
             -> $ Map Tag Dynamic
@@ -3212,55 +3348,44 @@
             let
                 target-key $ :target move-keys
                 base-key $ :base move-keys
-                article-id $ result:unwrap-or
-                  get-in db $ [] :sessions sid :article-id
-                  , nil
-                paragraphs $ decode-map-as
-                  result:unwrap-or
-                    get-in db $ [] :articles article-id :paragraphs
-                    {}
-                  Map String $ Map Tag Dynamic
-              match (get paragraphs target-key)
+              match (app.decode/read-session-field db sid :article-id)
                 (:none) db
-                (:some paragraph)
+                (:some raw-article-id)
                   let
-                      new-key $ if
-                        > (&str:compare target-key base-key) 0
-                        bisection-util/key-before paragraphs base-key
-                        bisection-util/key-after paragraphs base-key
-                    -> db
-                      update-in ([] :articles article-id :paragraphs)
-                        fn (paragraphs)
-                          ->
-                            .unwrap-or paragraphs $ {}
-                            assoc new-key paragraph
-                            dissoc target-key
-                      update-in ([] :sessions sid :paragraph-id)
-                        fn (old-key)
-                          if (present? old-key) new-key nil
+                      article-id $ decode-map-as raw-article-id 'String
+                      paragraphs $ app.decode/read-article-paragraphs db article-id
+                    match (get paragraphs target-key)
+                      (:none) db
+                      (:some paragraph)
+                        let
+                            new-key $ if
+                              > (&str:compare target-key base-key) 0
+                              bisection-util/key-before paragraphs base-key
+                              bisection-util/key-after paragraphs base-key
+                          -> db
+                            app.decode/update-article-paragraphs article-id $ fn (paras)
+                              -> paras (assoc new-key paragraph) (dissoc target-key)
+                            app.decode/update-session sid $ fn (session)
+                              let
+                                  old-key $ get session :paragraph-id
+                                assoc session :paragraph-id $ if (present? old-key) new-key None
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) MoveKeys Number
             -> $ Map Tag Dynamic
             :open :decode
         'para-prepend $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn para-prepend (db sid op-id op-time)
-            let
-                article-id $ result:unwrap-or
-                  get-in db $ [] :sessions sid :article-id
-                  , nil
-                paragraphs $ decode-map-as
-                  result:unwrap-or
-                    get-in db $ [] :articles article-id :paragraphs
-                    {}
-                  Map String $ Map Tag Dynamic
-                new-key $ bisection-util/key-prepend paragraphs
-              -> db
-                update-in ([] :articles article-id :paragraphs)
-                  fn (paragraphs)
-                    assoc
-                      .unwrap-or paragraphs $ {}
-                      , new-key $ merge schema/paragraph $ {} (:id op-id) (:time op-time)
-                assoc-in ([] :sessions sid :paragraph-id) new-key
+            match (app.decode/read-session-field db sid :article-id)
+              (:none) db
+              (:some raw-article-id)
+                let
+                    article-id $ decode-map-as raw-article-id 'String
+                    paragraphs $ app.decode/read-article-paragraphs db article-id
+                    new-key $ bisection-util/key-prepend paragraphs
+                  -> db
+                    app.decode/update-article-paragraphs article-id $ fn (paras)
+                      assoc paras new-key $ merge schema/paragraph $ {} (:id op-id) (:time op-time)
+                    app.decode/update-session sid $ fn (session) (assoc session :paragraph-id new-key)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) Number String Number
             -> $ Map Tag Dynamic
@@ -3280,17 +3405,15 @@
           :schema $ quote $ Fn Input (-> MoveKeys) (:generics Input)
         'remove-one $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-one (db op-data sid op-id op-time)
-            let
-                article-id $ result:unwrap-or
-                  get-in db $ [] :sessions sid :article-id
-                  , nil
-              -> db
-                update-in ([] :articles article-id :paragraphs)
-                  fn (paragraphs)
-                    dissoc
-                      .unwrap-or paragraphs $ {}
-                      , op-data
-                assoc-in ([] :sessions sid :paragraph-id) nil
+            match (app.decode/read-session-field db sid :article-id)
+              (:none)
+                app.decode/update-session db sid $ fn (session) (assoc session :paragraph-id None)
+              (:some raw-article-id)
+                let
+                    article-id $ decode-map-as raw-article-id 'String
+                  -> db
+                    app.decode/update-article-paragraphs article-id $ fn (paras) (dissoc paras op-data)
+                    app.decode/update-session sid $ fn (session) (assoc session :paragraph-id None)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
             -> $ Map Tag Dynamic
@@ -3307,30 +3430,19 @@
                         |T $ {} $ :content "|删除对象"
                         |g $ {} $ :content "|保留对象🌱"
                   next-db $ remove-one db |T 7 |operation-id 42
-                assert= nil $ match
-                  get
-                    result:unwrap-or
-                      get-in next-db $ [] :sessions 7
-                      , nil
-                    , :paragraph-id
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert=
-                  result:unwrap-or
-                    get-in db $ [] :articles |a :paragraphs |g
-                    , nil
-                  result:unwrap-or
-                    get-in next-db $ [] :articles |a :paragraphs |g
-                    , nil
-                assert= |T $ result:unwrap-or
-                  get-in db $ [] :sessions 7 :paragraph-id
-                  , nil
-                assert= true $ .err? $ get-in next-db ([] :articles |a :paragraphs |T)
-                assert= true $ contains?
-                  result:unwrap-or
-                    get-in next-db $ [] :sessions 7
-                    , nil
-                  , :paragraph-id
+                  next-sessions $ decode-map-as
+                    .unwrap-or (get next-db :sessions) ({})
+                    Map Number Dynamic
+                  next-session $ decode-map-as
+                    .unwrap-or (get next-sessions 7) ({})
+                    Map Tag Dynamic
+                  prev-paras $ app.decode/read-article-paragraphs db |a
+                  next-paras $ app.decode/read-article-paragraphs next-db |a
+                assert= (Some None) (get next-session :paragraph-id)
+                assert= (get prev-paras |g) (get next-paras |g)
+                assert= (Some |T) (app.decode/read-session-field db 7 :paragraph-id)
+                assert= None $ get next-paras |T
+                assert= true $ contains? next-session :paragraph-id
               :tags $ #{} :business :unit
             %{} 'TestEntry
               :name |missing-paragraph-keeps-content-and-clears-cursor
@@ -3343,50 +3455,36 @@
                         |T $ {} $ :content "|删除对象"
                         |g $ {} $ :content "|保留对象🌱"
                   next-db $ remove-one db |absent 7 |operation-id 42
-                assert= nil $ match
-                  get
-                    result:unwrap-or
-                      get-in next-db $ [] :sessions 7
-                      , nil
-                    , :paragraph-id
-                  (:some lookup-value) lookup-value
-                  (:none) nil
-                assert=
-                  result:unwrap-or
-                    get-in db $ [] :articles |a :paragraphs |g
-                    , nil
-                  result:unwrap-or
-                    get-in next-db $ [] :articles |a :paragraphs |g
-                    , nil
-                assert= |T $ result:unwrap-or
-                  get-in db $ [] :sessions 7 :paragraph-id
-                  , nil
-                assert=
-                  result:unwrap-or
-                    get-in db $ [] :articles |a :paragraphs
-                    , nil
-                  result:unwrap-or
-                    get-in next-db $ [] :articles |a :paragraphs
-                    , nil
-                assert= true $ contains?
-                  result:unwrap-or
-                    get-in next-db $ [] :sessions 7
-                    , nil
-                  , :paragraph-id
+                  next-sessions $ decode-map-as
+                    .unwrap-or (get next-db :sessions) ({})
+                    Map Number Dynamic
+                  next-session $ decode-map-as
+                    .unwrap-or (get next-sessions 7) ({})
+                    Map Tag Dynamic
+                  prev-paras $ app.decode/read-article-paragraphs db |a
+                  next-paras $ app.decode/read-article-paragraphs next-db |a
+                assert= (Some None) (get next-session :paragraph-id)
+                assert= (get prev-paras |g) (get next-paras |g)
+                assert= (Some |T) (app.decode/read-session-field db 7 :paragraph-id)
+                assert= prev-paras next-paras
+                assert= true $ contains? next-session :paragraph-id
               :tags $ #{} :business :unit
         'update-content $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn update-content (db edit sid op-id op-time)
-            let
-                article-id $ result:unwrap-or
-                  get-in db $ [] :sessions sid :article-id
-                  , nil
-              update-in db
-                [] :articles article-id :paragraphs $ :id edit
-                fn (paragraph)
-                  ->
-                    .unwrap-or paragraph $ {}
-                    assoc :time $ :time edit
-                    assoc :content $ :text edit
+            match (app.decode/read-session-field db sid :article-id)
+              (:none) db
+              (:some raw-article-id)
+                let
+                    article-id $ decode-map-as raw-article-id 'String
+                    para-id $ :id edit
+                  app.decode/update-article-paragraphs db article-id $ fn (paras)
+                    let
+                        para $ decode-map-as
+                          .unwrap-or (get paras para-id) ({})
+                          Map Tag Dynamic
+                      assoc paras para-id $ -> para
+                        assoc :time $ :time edit
+                        assoc :content $ :text edit
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) schema/ParagraphContent Number String Number
             -> $ Map Tag Dynamic
@@ -3399,7 +3497,7 @@
       :defs $ {} $ 'change
         %{} 'CodeEntry (:doc |)
           :code $ quote $ defn change (db op-data session-id op-id op-time)
-            assoc-in db ([] :sessions session-id :router) op-data
+            app.decode/update-session db session-id $ fn (session) (assoc session :router op-data)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) Dynamic Number String Number
             -> $ Map Tag Dynamic
@@ -3411,12 +3509,16 @@
                     :router $ {} $ :name :home
                 route $ {} (:name :article) (:title "|旧标题🐈")
                   :data $ {} (:id |a-1) (:count 2)
-                  :router nil
+                  :router None
                 next-db $ change db route 7 |op 1
-              assert= (Result :ok route)
-                get-in next-db $ [] :sessions 7 :router
-              assert= (Result :ok :home)
-                get-in db $ [] :sessions 7 :router :name
+              assert= (Some route) (app.decode/read-session-field next-db 7 :router)
+              assert= (Some :home)
+                match (app.decode/read-session-field db 7 :router)
+                  (:some r)
+                    get
+                      decode-map-as r $ Map Tag Dynamic
+                      , :name
+                  (:none) None
             :tags $ #{} :legacy :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater.router
@@ -3424,7 +3526,7 @@
       :defs $ {}
         'connect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn connect (db session-id)
-            assoc-in db ([] :sessions session-id)
+            app.decode/update-session db session-id $ fn (_session)
               merge schema/session $ {} $ :id session-id
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) Number
@@ -3439,13 +3541,12 @@
             :open :decode
         'remove-message $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-message (db message-id sid)
-            update-in db ([] :sessions sid :messages)
-              fn (messages)
-                dissoc
-                  decode-map-as
-                    .unwrap-or messages $ {}
+            app.decode/update-session db sid $ fn (session)
+              let
+                  messages $ decode-map-as
+                    .unwrap-or (get session :messages) ({})
                     Map String Dynamic
-                  , message-id
+                assoc session :messages $ dissoc messages message-id
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number
             -> $ Map Tag Dynamic
@@ -3464,13 +3565,9 @@
             :tags $ #{} :message :unit
         'view-article $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn view-article (db article-id sid)
-            update-in db ([] :sessions sid)
-              fn (session)
-                ->
-                  .unwrap-or session $ {}
-                  assoc :article-id article-id
-                  assoc :paragraph-id nil
-                  assoc :router $ {} $ :name :article
+            app.decode/update-session db sid $ fn (session)
+              -> session (assoc :article-id article-id) (assoc :paragraph-id None)
+                assoc :router $ {} $ :name :article
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number
             -> $ Map Tag Dynamic
@@ -3498,35 +3595,30 @@
                     field-is?
                       decode-map-as user $ Map Tag Dynamic
                       , :name username
-              update-in db-map ([] :sessions sid)
-                fn (session)
+              app.decode/update-session db-map sid $ fn (session-map)
+                if (maybe-user .some?)
                   let
-                      session-map $ decode-map-as
-                        .unwrap-or session $ {}
-                        Map Tag Dynamic
-                    if (maybe-user .some?)
-                      let
-                          user-map $ decode-map-as (.unwrap maybe-user) (Map Tag Dynamic)
-                        if
-                          field-is? user-map :password $ md5 password
-                          assoc session-map :user-id $ required-field user-map :id
-                          update session-map :messages $ fn (messages)
-                            assoc
-                              decode-map-as messages $ Map String Dynamic
-                              , op-id $ {} (:id op-id)
-                                :text $ str "|Wrong password for " username
+                      user-map $ decode-map-as (.unwrap maybe-user) (Map Tag Dynamic)
+                    if
+                      field-is? user-map :password $ md5 password
+                      assoc session-map :user-id $ required-field user-map :id
                       update session-map :messages $ fn (messages)
                         assoc
                           decode-map-as messages $ Map String Dynamic
                           , op-id $ {} (:id op-id)
-                            :text $ str "|No user named: " username
+                            :text $ str "|Wrong password for " username
+                  update session-map :messages $ fn (messages)
+                    assoc
+                      decode-map-as messages $ Map String Dynamic
+                      , op-id $ {} (:id op-id)
+                        :text $ str "|No user named: " username
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) LoginCredentials Number String Number
             -> $ Map Tag Dynamic
             :open :decode
         'log-out $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn log-out (db session-id)
-            assoc-in db ([] :sessions session-id :user-id) nil
+            app.decode/update-session db session-id $ fn (session) (assoc session :user-id None)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) Number
             -> $ Map Tag Dynamic
@@ -3565,10 +3657,10 @@
                         hint-fn $ Fn String $ -> Bool
                         , true
                 assert= true $ rejected? $ [] 42 |password
-                assert= true $ rejected? $ [] |user nil
+                assert= true $ rejected? $ [] |user None
                 assert= true $ rejected? $ [] |user
                 assert= true $ rejected? $ {}
-                assert= true $ rejected? nil
+                assert= true $ rejected? None
               :tags $ #{} :input-boundary :unit
         'sign-up $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn sign-up (db credentials sid op-id op-time)
@@ -3586,18 +3678,19 @@
                       decode-map-as user $ Map Tag Dynamic
                       , :name username
               if (maybe-user .some?)
-                update-in db-map ([] :sessions sid :messages)
-                  fn (messages)
-                    assoc
-                      .unwrap-or messages $ {}
-                      , op-id $ {} (:id op-id)
-                        :text $ str "|Name is taken: " username
-                -> db-map
-                  assoc-in ([] :sessions sid :user-id) op-id
-                  assoc-in ([] :users op-id)
-                    {} (:id op-id) (:name username) (:nickname username)
+                app.decode/update-session db-map sid $ fn (session)
+                  let
+                      messages $ decode-map-as
+                        .unwrap-or (get session :messages) ({})
+                        Map String Dynamic
+                    assoc session :messages $ assoc messages op-id $ {} (:id op-id)
+                      :text $ str "|Name is taken: " username
+                let
+                    db-with-session $ app.decode/update-session db-map sid $ fn (session) (assoc session :user-id op-id)
+                    next-users $ assoc users op-id $ {} (:id op-id) (:name username) (:nickname username)
                       :password $ md5 password
-                      :avatar nil
+                      :avatar None
+                  assoc db-with-session :users next-users
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) LoginCredentials Number String Number
             -> $ Map Tag Dynamic
