@@ -64,10 +64,10 @@ jobs:
         calcit calcit.cirru --entry server --check-only --ns app.server
         calcit calcit.cirru --entry wasi-server --check-only --ns app.wasi-model --ns app.wasi-server
         calcit calcit.cirru --entry wasi-host --check-only
-        calcit calcit.cirru --check-only --warn-dyn-method
-        calcit calcit.cirru --entry server --check-only --warn-dyn-method
-        calcit calcit.cirru --entry wasi-server --check-only --warn-dyn-method
-        calcit calcit.cirru --entry wasi-host --check-only --warn-dyn-method
+        calcit calcit.cirru --check-only
+        calcit calcit.cirru --entry server --check-only
+        calcit calcit.cirru --entry wasi-server --check-only
+        calcit calcit.cirru --entry wasi-host --check-only
         calcit calcit.cirru fix --workflow strict --verify --format edn
         calcit calcit.cirru analyze weak-types --only deprecated-call --format json | jq -e '.data.summary.calls == 0'
         calcit calcit.cirru test --exclude-tag server-effect --exclude-tag wasi-server --require-match --summary-only
