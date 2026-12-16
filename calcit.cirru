@@ -2512,7 +2512,7 @@
           :code $ quote $ defn get-backup-path! ()
             let
                 now $ extract-time $ get-time!
-              join-path calcit-dirname |backups
+              join-path $ [] calcit-dirname |backups
                 str $ required-field now :month
                 str (required-field now :day) |-snapshot.cirru
           :examples $ []
@@ -3283,7 +3283,10 @@
             :open :decode
         'remove-one $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-one (db op-data sid op-id op-time)
-            update db :articles $ fn (articles) (dissoc articles op-data)
+            update db :articles $ fn (articles)
+              dissoc
+                decode-map-as articles $ Map String Dynamic
+                , op-data
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
             -> $ Map Tag Dynamic
@@ -3368,7 +3371,7 @@
                             app.decode/update-session sid $ fn (session)
                               let
                                   old-key $ get session :paragraph-id
-                                assoc session :paragraph-id $ if (present? old-key) new-key None
+                                if (present? old-key) (assoc session :paragraph-id new-key) (assoc session :paragraph-id None)
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) MoveKeys Number
             -> $ Map Tag Dynamic
@@ -3534,7 +3537,10 @@
             :open :decode
         'disconnect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn disconnect (db session-id)
-            update db :sessions $ fn (session) (dissoc session session-id)
+            update db :sessions $ fn (sessions)
+              dissoc
+                decode-map-as sessions $ Map Number Dynamic
+                , session-id
           :examples $ []
           :schema $ quote $ Fn (Map Tag Dynamic) Number
             -> $ Map Tag Dynamic
