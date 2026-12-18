@@ -168,7 +168,6 @@
               render-app!
               connect!
               on-page-touch $ fn ()
-                hint-fn $ Fn $ -> Unit
                 if (.none? @*store) (connect!)
                 , &unit
               println |App-started!
@@ -299,7 +298,7 @@
                     :border $ str "|1px solid " $ hsl 0 0 90
                     :box-shadow $ str "|0 0 2px " $ hsl 0 0 0
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
                     d! $ app.schema/Op :session/view-article article-id
@@ -313,11 +312,11 @@
                         :color $ hsl 200 80 70
                         :cursor :pointer
                       fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show edit-plugin d! $ fn (result)
-                          hint-fn $ Fn String $ -> Unit
+                          fn-type $ Fn String $ -> Unit
                           println "|as result:" result
                           let
                               title $ decode-map-as result String
@@ -332,11 +331,11 @@
                         :color $ hsl 200 80 70
                         :cursor :pointer
                       fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show remove-plugin d! $ fn ()
-                          hint-fn $ Fn $ -> Unit
+                          fn-type $ Fn $ -> Unit
                           d! $ app.schema/Op :article/remove-one article-id
                           , &unit
                         , &unit
@@ -402,11 +401,11 @@
                     {}
                       :style $ merge style/button $ {} (:padding "|4px 16px")
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show create-plugin d! $ fn (result)
-                          hint-fn $ Fn String $ -> Unit
+                          fn-type $ Fn String $ -> Unit
                           let
                               title $ decode-map-as result String
                             when
@@ -438,14 +437,14 @@
                     read-article-title $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
                     read-article-title $ {} $ :title 4
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :text-boundary :unit
         'read-focus-name $ %{} 'CodeEntry (:doc |)
@@ -587,7 +586,7 @@
                 {}
                   :style $ {} $ :cursor :pointer
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
                     d! $ app.schema/Op :effect/connect
@@ -644,21 +643,21 @@
                     read-navigation-view $ {} $ :logged-in? |not-a-bool
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
                     read-navigation-view $ {} (:logged-in? false) (:count |not-a-number)
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
                     read-navigation-view $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :navigation-view :unit
             %{} 'TestEntry (:name |explicit-nil-count-is-absent)
@@ -686,14 +685,14 @@
                     read-reel-length $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
                     read-reel-length $ {} $ :reel-length |2
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :projection :unit
         'read-store-view $ %{} 'CodeEntry
@@ -764,7 +763,7 @@
                     read-store-view $ {} $ :logged-in? false
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
@@ -772,7 +771,7 @@
                       :session $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :navigation-view :unit
         'render-unknown-route $ %{} 'CodeEntry (:doc "|Fallback for a router without a known :name.")
@@ -852,9 +851,6 @@
                       space-y 8
                       textarea $ EditorInputProps :style style-editor-input :class-name |editor-area :placeholder |Paragraph :value (read-editor-text state paragraph-map) :on-input
                         fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
-                            Fn *dispatch-op (-> Unit) (:features :io :state)
-                            -> Unit
                           let
                               timestamp $ decode-map-as (js/Date.now) 'Number
                               value $ decode-map-as (:value e) 'String
@@ -863,9 +859,6 @@
                             d! $ app.schema/Op :paragraph/content $ app.schema/ParagraphContent :id sort-id :time timestamp :text value
                             , &unit
                         , :on-keydown $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
-                            Fn *dispatch-op (-> Unit) (:features :io :state)
-                            -> Unit
                           when
                             match
                               js-nullish->option $ :keycode e
@@ -880,11 +873,11 @@
                       {} (:font-size 14) (:cursor :pointer)
                         :color $ hsl 200 80 70
                       fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show remove-plugin d! $ fn ()
-                          hint-fn $ Fn $ -> Unit
+                          fn-type $ Fn $ -> Unit
                           d! $ app.schema/Op :paragraph/remove sort-id
                           , &unit
                         , &unit
@@ -926,7 +919,7 @@
                       {} (:time 10) (:content |remote)
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :editor-text :unit
         'style-editor-input $ %{} 'CodeEntry (:doc |)
@@ -970,9 +963,6 @@
           :code $ quote $ defcomp comp-editor-toolbar (states sort-id)
             div
               ToolbarDragProps :style style-editor-toolbar :draggable true :on-dragstart $ fn (e d!)
-                hint-fn $ Fn respo.schema/RespoEvent
-                  Fn *dispatch-op (-> Unit) (:features :io :state)
-                  -> Unit
                 let
                     event $ js-ffi.browser/drag-event-host $ :event e
                     data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
@@ -1004,11 +994,7 @@
                   .unwrap $ get states-map :cursor
                   List respo.schema/CoordKey
                 paragraph-key sort-id
-              fn (event dispatch!)
-                hint-fn $ Fn respo.schema/RespoEvent
-                  Fn *dispatch-op (-> Unit) (:features :io :state)
-                  -> Unit
-                dispatch-editor-close! cursor paragraph-key dispatch!
+              fn (event dispatch!) (dispatch-editor-close! cursor paragraph-key dispatch!)
           :examples $ []
           :schema $ quote $ Fn S String
             -> $ Fn respo.schema/RespoEvent
@@ -1023,7 +1009,7 @@
                   cursor $ [] :editor |paragraph 2
                   calls $ ref 0
                 assert= &unit $ dispatch-editor-close! cursor |c32 $ fn (op)
-                  hint-fn $ Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn *dispatch-op $ -> Unit
                   assert=
                     if
                       = (deref calls) 0
@@ -1043,7 +1029,7 @@
                       , |c32
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :toolbar-close :unit
         'style-editor-toolbar $ %{} 'CodeEntry (:doc |)
@@ -1129,9 +1115,6 @@
         'on-input $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-input (cursor state field)
             fn (event dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
-                Fn *dispatch-op (-> Unit) (:features :io :state)
-                -> Unit
               dispatch-input! cursor state field (:value event) dispatch!
           :examples $ []
           :schema $ quote $ Fn (List respo.schema/CoordKey) (Map Tag schema/WireData) Tag
@@ -1147,7 +1130,7 @@
                   state $ {} (:username |old) (:password |secret) (:extra false)
                   calls $ ref 0
                 assert= &unit $ dispatch-input! cursor state :username "|用户🌱" $ fn (op)
-                  hint-fn $ Fn *dispatch-op $ -> Unit
+                  fn-type $ Fn *dispatch-op $ -> Unit
                   assert=
                     :: :states cursor $ assoc state :username "|用户🌱"
                     , op
@@ -1162,21 +1145,18 @@
                 assert= true $ try
                   do
                     dispatch-input! ([]) initial-state :password 9 $ fn (op)
-                      hint-fn $ Fn *dispatch-op $ -> Unit
+                      fn-type $ Fn *dispatch-op $ -> Unit
                       reset! calls $ inc $ deref calls
                       , &unit
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= 0 $ deref calls
               :tags $ #{} :login-fields :unit
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
-                Fn *dispatch-op (-> Unit) (:features :io :state)
-                -> Unit
               if signup?
                 dispatch! $ schema/Op :user/sign-up $ [] username password
                 dispatch! $ schema/Op :user/log-in $ [] username password
@@ -1218,14 +1198,14 @@
                     read-login-fields $ {} (:username 2) (:password |)
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
                     read-login-fields $ {} $ :username |
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :login-fields :unit
       :ns $ %{} 'NsEntry (:doc |)
@@ -1261,9 +1241,6 @@
                 div
                   NavigationProps :on-click
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op (-> Unit) (:features :io :state)
-                        -> Unit
                       d! $ app.schema/Op :router/change $ {} (:name :home)
                       , &unit
                     , :style style-entry
@@ -1274,9 +1251,6 @@
                 NavigationProps :style
                   {} $ :cursor |pointer
                   , :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
                     d! $ app.schema/Op :router/change $ {} (:name :profile)
                     , &unit
                 <> $ if logged-in? |Me |Guest
@@ -1326,15 +1300,8 @@
                   Map String $ Map Tag app.schema/WireData
                 entries $ map-entries paragraphs
                 contents $ -> entries
-                  .sort-by $ fn (entry)
-                    hint-fn $ Fn
-                      MapEntry String $ Map Tag app.schema/WireData
-                      -> String
-                    :key entry
+                  .sort-by $ fn (entry) (:key entry)
                   .map $ fn (entry)
-                    hint-fn $ Fn
-                      MapEntry String $ Map Tag app.schema/WireData
-                      -> String
                     read-paragraph-content $ :value entry
               str &newline "|# " title &newline &newline |---- &newline &newline $ .join-string contents $ str &newline &newline |---- &newline &newline
           :examples $ []
@@ -1358,11 +1325,11 @@
             %{} 'TestEntry (:name |export-rejects-invalid-wire-fields)
               :code $ quote $ let
                   rejected? $ fn (article)
-                    hint-fn $ Fn (Map Tag Dynamic) (-> Bool)
+                    fn-type $ Fn (Map Tag Dynamic) (-> Bool)
                     try
                       do (article-text article) false
                       fn (message)
-                        hint-fn $ Fn String $ -> Bool
+                        fn-type $ Fn String $ -> Bool
                         , true
                 assert= true $ rejected? $ {} (:title 42)
                   :paragraphs $ {}
@@ -1404,9 +1371,6 @@
               div
                 ParagraphDropProps :style style-paragraph-drop :on-drop
                   fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
@@ -1419,17 +1383,11 @@
                     , &unit
                   , :on-dragover
                     fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op (-> Unit) (:features :io :state)
-                        -> Unit
                       let
                           event $ js-ffi.browser/drag-event-host $ :event e
                         event .prevent-default!
                       , &unit
                     , :on-dragenter $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
-                        Fn *dispatch-op (-> Unit) (:features :io :state)
-                        -> Unit
                       let
                           event $ js-ffi.browser/drag-event-host $ :event e
                         event .prevent-default!
@@ -1437,7 +1395,7 @@
                 comp-md-block paragraph-text $ {} (:class-name |preview-content)
                   :style $ {} $ :padding "|0 16px"
                   :highlight $ fn (code lang)
-                    hint-fn $ Fn String String $ -> String
+                    fn-type $ Fn String String $ -> String
                     if (contains? supprted-langs lang)
                       let
                           highlighter $ js-cast hljs 'app.ffi.highlight/HighlightHost
@@ -1450,9 +1408,6 @@
                         esc code
                 div
                   ToolbarDragProps :style style-paragraph-toolbar :draggable true :on-dragstart $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
-                      Fn *dispatch-op (-> Unit) (:features :io :state)
-                      -> Unit
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
@@ -1467,7 +1422,7 @@
                         {}
                           :style $ {} $ :cursor :pointer
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn *dispatch-op (-> Unit) (:features :io :state)
                               -> Unit
                             d! $ app.schema/Op :paragraph/finish-editing sort-id
@@ -1477,7 +1432,7 @@
                         {}
                           :style $ {} $ :cursor :pointer
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn *dispatch-op (-> Unit) (:features :io :state)
                               -> Unit
                             d! $ app.schema/Op :paragraph/edit sort-id
@@ -1489,7 +1444,7 @@
                       {}
                         :style $ {} $ :cursor :pointer
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn *dispatch-op (-> Unit) (:features :io :state)
                             -> Unit
                           d! $ app.schema/Op :paragraph/append-to sort-id
@@ -1543,7 +1498,7 @@
                         {}
                           :style $ merge style/button $ {}
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn *dispatch-op (-> Unit) (:features :io :state)
                               -> Unit
                             d! $ app.schema/Op :paragraph/prepend
@@ -1555,11 +1510,7 @@
                     {} $ :style $ merge ui/flex ui/column
                       {} $ :border $ str "|1px solid " (hsl 0 0 94)
                     -> paragraphs-map (map-entries)
-                      .sort-by $ fn (entry)
-                        hint-fn $ Fn
-                          MapEntry String $ Map Tag app.schema/WireData
-                          -> String
-                        :key entry
+                      .sort-by $ fn (entry) (:key entry)
                       .map $ fn (entry)
                         let
                             k $ :key entry
@@ -1584,7 +1535,7 @@
                 {}
                   :style $ merge style/button $ {}
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
                     let
@@ -1622,7 +1573,7 @@
                     read-focus-list $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :projection :unit
         'read-paragraph-content $ %{} 'CodeEntry (:doc |)
@@ -1645,14 +1596,14 @@
                     read-paragraph-content $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
                 assert= true $ try
                   do
                     read-paragraph-content $ {} $ :content 4
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :text-boundary :unit
         'style-paragraph-drop $ %{} 'CodeEntry (:doc |)
@@ -1735,7 +1686,7 @@
                     {}
                       :style $ merge ui/button
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         let
@@ -1749,7 +1700,7 @@
                     {}
                       :style $ merge ui/button $ {} (:color :red) (:border-color :red)
                       :on-click $ fn (e dispatch!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         dispatch! $ app.schema/Op :user/log-out
@@ -1982,7 +1933,7 @@
             filter-map-kv
               decode-map-as value $ Map Number app.schema/WireData
               fn (session-id raw)
-                hint-fn $ Fn Number app.schema/WireData $ ->
+                fn-type $ Fn Number app.schema/WireData $ ->
                   MapEntryDecision Number $ Option String
                 MapEntryDecision :keep session-id $ match raw
                   (String name) (Some name)
@@ -2011,7 +1962,7 @@
                     read-member-names $ {} $ |7 "|成员"
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :projection :unit
         'read-message-id $ %{} 'CodeEntry
@@ -2060,7 +2011,7 @@
                   required-field ({}) :a
                   , false
                 fn (message)
-                  hint-fn $ Fn String $ -> Bool
+                  fn-type $ Fn String $ -> Bool
                   , true
             :tags $ #{} :decode :unit
         'twig-key->wire-data $ %{} 'CodeEntry (:doc |)
@@ -2087,7 +2038,6 @@
                 let
                     init $ assert-type ({}) (Map app.schema/WireData app.schema/WireData)
                     m $ foldl entries init $ fn (acc entry)
-                      hint-fn $ Fn (Map app.schema/WireData app.schema/WireData) edn-diff/TwigEntry $ -> (Map app.schema/WireData app.schema/WireData)
                       let
                           k $ :key entry
                           val $ :val entry
@@ -2107,7 +2057,6 @@
                 let
                     init $ assert-type ({}) (Map Tag app.schema/WireData)
                   Result :ok $ foldl entries init $ fn (acc entry)
-                    hint-fn $ Fn (Map Tag app.schema/WireData) edn-diff/TwigEntry $ -> (Map Tag app.schema/WireData)
                     match (:key entry)
                       (:tag t)
                         match (:val entry)
@@ -2344,11 +2293,11 @@
             %{} 'TestEntry (:name |patch-rejects-invalid-shape-before-applying)
               :code $ quote $ let
                   rejected? $ fn (value)
-                    hint-fn $ Fn EdnValue $ -> Bool
+                    fn-type $ Fn EdnValue $ -> Bool
                     try
                       do (read-patch-changes value) false
                       fn (message)
-                        hint-fn $ Fn String $ -> Bool
+                        fn-type $ Fn String $ -> Bool
                         , true
                 assert= true $ rejected? $ EdnValue :map ({})
                 assert= true $ rejected? $ EdnValue :list
@@ -2761,13 +2710,13 @@
             %{} 'TestEntry (:name |user-name-rejects-invalid-id-and-name)
               :code $ quote $ let
                   rejected? $ fn (users id)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Map String $ Map Tag Dynamic
                       , Dynamic $ -> Bool
                     try
                       do (read-user-name users id) false
                       fn (message)
-                        hint-fn $ Fn String $ -> Bool
+                        fn-type $ Fn String $ -> Bool
                         , true
                 assert= true $ rejected? ({}) 42
                 assert= true $ rejected?
@@ -2880,7 +2829,7 @@
                     twig-container None None $ {}
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :business :unit
         'twig-focuses $ %{} 'CodeEntry (:doc |)
@@ -2899,9 +2848,6 @@
                   Map Number $ Map Tag Dynamic
                 result $ -> filtered (map-entries)
                   map $ fn (entry)
-                    hint-fn $ Fn
-                      MapEntry Number $ Map Tag Dynamic
-                      -> $ Map Tag Dynamic
                     let
                         k $ :key entry
                         session-map $ :value entry
@@ -2914,7 +2860,6 @@
                             .unwrap-or (get user-map :name) None
                         :sid k
                   group-by $ fn (x)
-                    hint-fn $ Fn (Map Tag Dynamic) (-> String)
                     decode-map-as (required-field x :id) 'String
               , result
           :examples $ []
@@ -3143,13 +3088,13 @@
             %{} 'TestEntry (:name |removal-rejects-invalid-payload-and-message-key)
               :code $ quote $ let
                   rejected? $ fn (payload)
-                    hint-fn $ Fn Dynamic $ -> Bool
+                    fn-type $ Fn Dynamic $ -> Bool
                     try
                       do
                         updater ({}) (schema/ServerOp :session/remove-message payload) 42 |op 1
                         , false
                       fn (message)
-                        hint-fn $ Fn String $ -> Bool
+                        fn-type $ Fn String $ -> Bool
                         , true
                 assert= true $ rejected? None
                 assert= true $ rejected? $ {}
@@ -3199,7 +3144,7 @@
                     updater ({}) (schema/ServerOp :paragraph/append-to 9) 7 |new-id 42
                     , false
                   fn (message)
-                    hint-fn $ Fn String $ -> Bool
+                    fn-type $ Fn String $ -> Bool
                     , true
               :tags $ #{} :text-boundary :unit
             %{} 'TestEntry
@@ -3656,11 +3601,11 @@
             %{} 'TestEntry (:name |credentials-reject-invalid-fields)
               :code $ quote $ let
                   rejected? $ fn (value)
-                    hint-fn $ Fn Dynamic $ -> Bool
+                    fn-type $ Fn Dynamic $ -> Bool
                     try
                       do (read-login-credentials value) false
                       fn (message)
-                        hint-fn $ Fn String $ -> Bool
+                        fn-type $ Fn String $ -> Bool
                         , true
                 assert= true $ rejected? $ [] 42 |password
                 assert= true $ rejected? $ [] |user None
