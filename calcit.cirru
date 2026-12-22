@@ -207,7 +207,11 @@
                   .some? $ js-nullish->option client-errors
                   .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (hide-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
+                do
+                  hide-hud! |inactive $ assert-type nil $ JsNullish String
+                  clear-cache!
+                  render-app!
+                  println "|Code updated."
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'render-app! $ %{} 'CodeEntry
@@ -2062,6 +2066,15 @@
         'ArticleTitle $ %{} 'CodeEntry
           :code $ quote $ defstruct ArticleTitle (:id String) (:title String)
           :schema $ quote StructDef
+        'FocusView $ %{} 'CodeEntry
+          :code $ quote $ defstruct FocusView (:id String)
+            :name $ Option String
+            :sid Number
+            :impls edn-diff/ToTwigVal
+          :schema $ quote StructDef
+        'FocusView-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl FocusView edn-diff/ToTwigVal (.to-twig-val focus-view->twig-val)
+          :schema $ quote Impl
         'Op $ %{} 'CodeEntry
           :code $ quote $ defenum Op
             :states (List respo.schema/CoordKey) respo.schema/StateValue
@@ -2100,6 +2113,14 @@
         'WireField $ %{} 'CodeEntry
           :code $ quote $ defunion WireField String Number Tag
           :schema $ quote UnionDef
+        'WireTwigStore $ %{} 'CodeEntry
+          :code $ quote $ defstruct WireTwigStore
+            :fields $ Map Tag app.schema/WireData
+            :impls edn-diff/ToTwigVal
+          :schema $ quote StructDef
+        'WireTwigStore-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl WireTwigStore edn-diff/ToTwigVal (.to-twig-val wire-twig-store->twig-val)
+          :schema $ quote Impl
         'article $ %{} 'CodeEntry
           :code $ quote $ def article
             {} (:id None)
@@ -2113,6 +2134,13 @@
               :users $ noted user $ {}
               :articles $ noted article $ {}
           :schema $ quote $ Map Tag WireData
+        'focus-view->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn focus-view->twig-val (f)
+            edn-diff/twig-fields $ []
+              edn-diff/twig-field :id $ edn-diff/str->twig-val $ :id f
+              edn-diff/twig-field :name $ edn-diff/twig-opt-str $ :name f
+              edn-diff/twig-field :sid $ edn-diff/num->twig-val $ :sid f
+          :schema $ quote $ Fn FocusView (-> edn-diff/TwigVal)
         'make-server-op $ %{} 'CodeEntry
           :code $ quote $ defn make-server-op (op op-data)
             match op
@@ -2229,6 +2257,124 @@
           :code $ quote $ def user
             {} (:name None) (:id None) (:nickname None) (:avatar None) (:password None)
           :schema $ quote $ Map Tag WireData
+        'wire-as-num-tag-map $ %{} 'CodeEntry
+          :code $ quote $ defn wire-as-num-tag-map (v)
+            match v
+              (Map raw)
+                let
+                    init $ assert-type ({})
+                      Map Number $ Map Tag WireData
+                  foldl (map-entries raw) init $ fn (acc pair)
+                    match (:key pair)
+                      (Number k)
+                        assoc acc k $ wire-as-tag-map $ :value pair
+                      _ acc
+              _ $ raise "|Expected WireData Map with Number keys"
+          :schema $ quote $ Fn WireData
+            -> $ Map Number $ Map Tag WireData
+        'wire-as-str-tag-map $ %{} 'CodeEntry
+          :code $ quote $ defn wire-as-str-tag-map (v)
+            match v
+              (Map raw)
+                let
+                    init $ assert-type ({})
+                      Map String $ Map Tag WireData
+                  foldl (map-entries raw) init $ fn (acc pair)
+                    match (:key pair)
+                      (String k)
+                        assoc acc k $ wire-as-tag-map $ :value pair
+                      _ acc
+              _ $ raise "|Expected WireData Map with String keys"
+          :schema $ quote $ Fn WireData
+            -> $ Map String $ Map Tag WireData
+        'wire-as-tag-map $ %{} 'CodeEntry
+          :code $ quote $ defn wire-as-tag-map (v)
+            match v
+              (Map raw)
+                let
+                    init $ assert-type ({}) (Map Tag WireData)
+                  foldl (map-entries raw) init $ fn (acc pair)
+                    match (:key pair)
+                      (Tag k)
+                        assoc acc k $ :value pair
+                      _ acc
+              _ $ raise "|Expected WireData Map with Tag keys"
+          :schema $ quote $ Fn WireData
+            -> $ Map Tag WireData
+        'wire-data->twig-key $ %{} 'CodeEntry
+          :code $ quote $ defn wire-data->twig-key (k)
+            match k
+              (Tag t) (edn-diff/tag->twig-key t)
+              (String s) (edn-diff/str->twig-key s)
+              (Number n) (edn-diff/num->twig-key n)
+              (Symbol s)
+                edn-diff/str->twig-key $ to-string s
+              (Bool b)
+                edn-diff/str->twig-key $ if b |true |false
+              (Option opt)
+                edn-diff/str->twig-key $ .unwrap-or opt |nil
+              (List _)
+                edn-diff/str->twig-key $ format-cirru-edn k
+              (Set _)
+                edn-diff/str->twig-key $ format-cirru-edn k
+              (Map _)
+                edn-diff/str->twig-key $ format-cirru-edn k
+          :schema $ quote $ Fn WireData (-> edn-diff/TwigKey)
+        'wire-data->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn wire-data->twig-val (v)
+            match v
+              (Bool b) (edn-diff/bool->twig-val b)
+              (Number n) (edn-diff/num->twig-val n)
+              (String s) (edn-diff/str->twig-val s)
+              (Tag t) (edn-diff/tag->twig-val t)
+              (Symbol s) (edn-diff/sym->twig-val s)
+              (Option opt) (edn-diff/twig-opt-str opt)
+              (List xs)
+                edn-diff/TwigVal :list $ map xs wire-data->twig-val
+              (Set xs)
+                edn-diff/TwigVal :list $ map (.to-list xs) wire-data->twig-val
+              (Map m)
+                let
+                    init $ assert-type ([]) (List edn-diff/TwigEntry)
+                  edn-diff/TwigVal :map $ foldl (map-entries m) init $ fn (acc pair)
+                    let
+                        tk $ edn-diff/unique-twig-key acc $ wire-data->twig-key (:key pair)
+                        tv $ wire-data->twig-val $ :value pair
+                      append acc $ edn-diff/TwigEntry :key tk :val tv
+          :schema $ quote $ Fn WireData (-> edn-diff/TwigVal)
+        'wire-map->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn wire-map->twig-val (m)
+            let
+                init $ assert-type ([]) (List edn-diff/TwigEntry)
+              edn-diff/TwigVal :map $ foldl (map-entries m) init $ fn (acc pair)
+                append acc $ edn-diff/twig-field (:key pair)
+                  wire-data->twig-val $ :value pair
+          :schema $ quote $ Fn (Map Tag WireData) (-> edn-diff/TwigVal)
+        'wire-opt-str $ %{} 'CodeEntry
+          :code $ quote $ defn wire-opt-str (m k)
+            match (get m k)
+              (:none) None
+              (:some v)
+                match v
+                  (String s) (Some s)
+                  (Option opt) opt
+                  _ None
+          :schema $ quote $ Fn (Map Tag WireData) Tag
+            -> $ Option String
+        'wire-opt-tag $ %{} 'CodeEntry
+          :code $ quote $ defn wire-opt-tag (m k)
+            match (get m k)
+              (:none) None
+              (:some v)
+                match v
+                  (Tag t) (Some t)
+                  _ None
+          :schema $ quote $ Fn (Map Tag WireData) Tag
+            -> $ Option Tag
+        'wire-twig-store->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn wire-twig-store->twig-val (store)
+            wire-map->twig-val $ :fields store
+          :schema $ quote $ Fn WireTwigStore (-> edn-diff/TwigVal)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff)
     'app.server $ %{} 'FileEntry
@@ -2284,52 +2430,6 @@
                   count $ :records reel-before
                 count $ :records reel-after
             :tags $ #{} :server-effect :unit
-        'dynamic->twig-val $ %{} 'CodeEntry
-          :code $ quote $ defn dynamic->twig-val (v)
-            cond
-                &= v None
-                edn-diff/TwigVal :nil
-              (bool? v)
-                edn-diff/TwigVal :bool $ decode-map-as v 'Bool
-              (number? v)
-                edn-diff/TwigVal :number $ decode-map-as v 'Number
-              (string? v)
-                edn-diff/TwigVal :string $ decode-map-as v 'String
-              (tag? v)
-                edn-diff/TwigVal :tag $ slice
-                  str $ decode-map-as v Tag
-                  , 1
-              (list? v)
-                edn-diff/TwigVal :list $ map
-                  decode-map-as v $ List Dynamic
-                  , dynamic->twig-val
-              (map? v)
-                let
-                    m $ decode-map-as v $ Map Dynamic Dynamic
-                    init $ []
-                  edn-diff/TwigVal :map $ foldl (map-entries m) init $ fn (acc pair)
-                    let
-                        raw-k $ :key pair
-                        k $ cond
-                            tag? raw-k
-                            edn-diff/TwigKey :tag $ slice
-                              str $ decode-map-as raw-k Tag
-                              , 1
-                          (string? raw-k)
-                            edn-diff/TwigKey :string $ decode-map-as raw-k 'String
-                          (number? raw-k)
-                            edn-diff/TwigKey :number $ decode-map-as raw-k 'Number
-                          true $ raise $ str "|Unsupported TwigKey: " raw-k
-                      append acc $ edn-diff/TwigEntry :key k :val $ dynamic->twig-val (:value pair)
-              true $ match
-                try-decode-map-as v $ Option Dynamic
-                (:ok opt)
-                  match opt
-                    (:some inner) (dynamic->twig-val inner)
-                    (:none) (edn-diff/TwigVal :nil)
-                (:err _)
-                  raise $ str "|Unsupported TwigVal: " v
-          :schema $ quote $ Fn Dynamic (-> edn-diff/TwigVal) (:open :decode)
         'get-backup-path! $ %{} 'CodeEntry
           :code $ quote $ defn get-backup-path! ()
             let
@@ -2407,13 +2507,58 @@
               reset! *reader-reel original
             :tags $ #{} :server-effect :unit
         'replay-updater $ %{} 'CodeEntry
-          :code $ quote $ defn replay-updater (db op sid op-id op-time)
-            if (enum? op)
-              updater db op (decode-map-as sid 'Number) (decode-map-as op-id 'String) (decode-map-as op-time 'Number)
-              raise "|replay operation must be an Enum"
-          :schema $ quote $ Fn (Map Tag Dynamic) Operation SessionId OperationId OperationTime
+          :code $ quote $ defn replay-updater (db op-edn sid-edn op-id-edn op-time-edn)
+            let
+                sid $ match sid-edn
+                  (:number n) n
+                  _ $ raise "|replay sid must be EdnValue :number"
+                op-id $ match op-id-edn
+                  (:string s) s
+                  _ $ raise "|replay op-id must be EdnValue :string"
+                op-time $ match op-time-edn
+                  (:number n) n
+                  _ $ raise "|replay op-time must be EdnValue :number"
+                decoded-op $ match op-edn
+                  (:list items)
+                    let
+                        n $ &list:count items
+                      if (&>= n 2)
+                        match (&list:nth items 0)
+                          (:tag op-name)
+                            schema/make-server-op (to-tag op-name)
+                              app.decode/edn->dynamic $ &list:nth items 1
+                          (:symbol head-sym)
+                            if
+                              and (&= head-sym |::) (&>= n 2)
+                              match (&list:nth items 1)
+                                (:tag op-name)
+                                  schema/make-server-op (to-tag op-name)
+                                    if (&>= n 3)
+                                      app.decode/edn->dynamic $ &list:nth items 2
+                                      , None
+                                _ $ raise "|replay tuple head must be a tag"
+                              if
+                                and (&= head-sym |%::) (&>= n 3)
+                                let
+                                    raw-tag $ &list:nth items 2
+                                    op-tag $ match raw-tag
+                                      (:tag t) (to-tag t)
+                                      (:symbol s)
+                                        if (starts-with? s |')
+                                          to-tag $ slice s 1
+                                          to-tag s
+                                      _ $ raise "|replay nominal enum variant must be tag or symbol"
+                                    payload $ if (&>= n 4)
+                                      app.decode/edn->dynamic $ &list:nth items 3
+                                      , None
+                                  schema/make-server-op op-tag payload
+                                raise "|unsupported replay operation list"
+                          _ $ raise "|unsupported replay operation head"
+                        raise "|replay operation list too short"
+                  _ $ raise "|replay operation must be EdnValue :list"
+              updater db decoded-op sid op-id op-time
+          :schema $ quote $ Fn (Map Tag Dynamic) EdnValue EdnValue EdnValue EdnValue
             -> $ Map Tag Dynamic
-            :generics Operation SessionId OperationId OperationTime
             :features :io
             :open :decode
         'run-server! $ %{} 'CodeEntry
@@ -2456,8 +2601,8 @@
                         decode-map-as sessions-raw $ Map Number Dynamic
                         , sid
                     (:none) None
-                  new-store $ twig-container db session records
-                  new-twig $ dynamic->twig-val new-store
+                  new-store $ project-store-view db session records
+                  new-twig $ .to-twig-val new-store
                   old-twig $ match (get @*client-caches sid)
                     (:some prev) prev
                     (:none) (edn-diff/TwigVal :nil)
@@ -2481,7 +2626,7 @@
           app.updater :refer $ updater
           cumulo-reel.core :refer $ reel-reducer refresh-reel reel-schema ReelState
           app.config :as config
-          app.twig.container :refer $ twig-container
+          app.twig.container :refer $ project-store-view
           wss.core :refer $ wss-serve! wss-send! wss-each!
           app.$meta :refer $ calcit-dirname
           calcit.std.fs :refer $ path-exists? check-write-file!
@@ -2510,8 +2655,14 @@
         'paragraph-id-to-wire $ %{} 'CodeEntry
           :doc "|Wire encoder: the article route data carries :paragraph-id nil when the session is not editing, matching the session schema."
           :code $ quote $ defn paragraph-id-to-wire (session-map)
-            app.decode/optional-wire $ get session-map :paragraph-id
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> Dynamic) (:open :decode)
+            match (schema/wire-opt-str session-map :paragraph-id)
+              (:some s) (assert-type s schema/WireData)
+              (:none) (assert-type None schema/WireData)
+          :schema $ quote $ Fn (Map Tag schema/WireData) (-> schema/WireData)
+        'project-store-view $ %{} 'CodeEntry
+          :code $ quote $ defn project-store-view (db session records)
+            schema/WireTwigStore :fields $ twig-container db session records
+          :schema $ quote $ Fn Db (Option Session) Records (-> schema/WireTwigStore) (:generics Db Session Records) (:features :io) (:open :decode)
         'read-session-user-name $ %{} 'CodeEntry
           :doc "|Name of the user logged in on a session; guests and unknown users are absent."
           :code $ quote $ defn read-session-user-name (users session-map)
@@ -2581,21 +2732,19 @@
               :tags $ #{} :projection :unit
         'twig-articles $ %{} 'CodeEntry
           :code $ quote $ defn twig-articles (articles)
-            filter-map-kv
-              decode-map-as articles $ Map String $ Map Tag Dynamic
-              fn (k v)
-                MapEntryDecision :keep k $ dissoc v :paragraphs
-          :schema $ quote $ Fn Input
-            -> $ Map String $ Map Tag Dynamic
-            :generics Input
-            :open :decode
+            filter-map-kv articles $ fn (k v)
+              MapEntryDecision :keep k $ dissoc v :paragraphs
+          :schema $ quote $ Fn
+            Map String $ Map Tag schema/WireData
+            -> $ Map String $ Map Tag schema/WireData
           :tests $ [] $ %{} 'TestEntry (:name |keeps-summary-fields)
             :code $ quote $ let
-                articles $ {} $ |a
-                  {} (:title |Title) (:custom false)
+                articles $ assert-type
+                  {} $ |a $ {} (:title |Title) (:custom false)
                     :paragraphs $ [] |text
+                  Map String $ Map Tag schema/WireData
                 summaries $ assert-type (twig-articles articles)
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag schema/WireData
               assert=
                 {} $ |a $ {} (:title |Title) (:custom false)
                 , summaries
@@ -2603,61 +2752,66 @@
         'twig-container $ %{} 'CodeEntry
           :code $ quote $ defn twig-container (db session records)
             let
-                records-list $ decode-map-as records $ List Dynamic
-                db-map $ decode-map-as db $ Map Tag Dynamic
-                session-map $ decode-map-as
-                  .unwrap-or session $ {}
-                  Map Tag Dynamic
-                user-id $ optional-field session-map :user-id
-                router $ decode-map-as (required-field session-map :router) (Map Tag Dynamic)
-                base-data $ {}
-                  :logged-in? $ .some? user-id
-                  :session session-map
-                  :reel-length $ count records-list
-                sessions $ decode-map-as (required-field db-map :sessions)
-                  Map Number $ Map Tag Dynamic
-                users $ decode-map-as (required-field db-map :users)
-                  Map String $ Map Tag Dynamic
-              merge base-data $ decode-map-as
-                match user-id
-                  (:some logged-in-id)
-                    {}
-                      :user $ twig-user $ match (try-decode-map-as logged-in-id String)
-                        (:ok id)
-                          .unwrap-or (get users id) ({})
-                        (:err _) ({})
-                      :router $ assoc router :data $ match (get router :name)
+                records-list $ decode-map-as records $ List schema/WireData
+                db-map $ decode-map-as db $ Map Tag schema/WireData
+                empty-wire-map $ assert-type ({}) (Map Tag schema/WireData)
+                session-map $ match session
+                  (:some raw-sess)
+                    decode-map-as raw-sess $ Map Tag schema/WireData
+                  (:none) empty-wire-map
+                user-id $ schema/wire-opt-str session-map :user-id
+                router $ schema/wire-as-tag-map $ required-field session-map :router
+                base-data $ assert-type
+                  {}
+                    :logged-in? $ .some? user-id
+                    :session $ assert-type (identity session-map) schema/WireData
+                    :reel-length $ count records-list
+                  Map Tag schema/WireData
+                sessions $ schema/wire-as-num-tag-map $ required-field db-map :sessions
+                users $ schema/wire-as-str-tag-map $ required-field db-map :users
+              match user-id
+                (:none) base-data
+                (:some logged-in-id)
+                  let
+                      articles-map $ match (get db-map :articles)
+                        (:some raw-articles) (schema/wire-as-str-tag-map raw-articles)
+                        (:none)
+                          assert-type ({})
+                            Map String $ Map Tag schema/WireData
+                      user-proj $ twig-user $ .unwrap-or (get users logged-in-id) empty-wire-map
+                      route-data $ match (schema/wire-opt-tag router :name)
+                        (:none) (assert-type empty-wire-map schema/WireData)
                         (:some route-name)
                           match route-name
-                            :home $ {}
-                              :articles $ twig-articles $ required-field db-map :articles
-                              :focuses $ twig-focuses :article-id sessions users
-                            :article $ let
-                                article-id $ optional-field session-map :article-id
+                            :home $ assert-type
                               {}
-                                :article $ match article-id
-                                  (:some id)
-                                    match (get db-map :articles)
-                                      (:some articles-raw)
-                                        .unwrap-or
-                                          get
-                                            decode-map-as articles-raw $ Map String Dynamic
-                                            decode-map-as id String
-                                          {}
-                                      (:none) ({})
-                                  (:none) ({})
-                                :paragraph-id $ paragraph-id-to-wire session-map
-                                :focuses $ twig-focuses :paragraph-id sessions users
-                                :members $ twig-members article-id sessions users
-                            :profile $ twig-profile sessions users
-                            _ $ {}
-                        (:none) ({})
-                      :count $ count sessions
-                      :color $ rand-hex-color!
-                  (:none) ({})
-                Map Tag Dynamic
-          :schema $ quote $ Fn Dynamic (Option Dynamic) Dynamic
-            -> $ Map Tag Dynamic
+                                :articles $ assert-type (twig-articles articles-map) schema/WireData
+                                :focuses $ assert-type (twig-focuses :article-id sessions users) schema/WireData
+                              , schema/WireData
+                            :article $ let
+                                article-id $ schema/wire-opt-str session-map :article-id
+                                article-data $ match article-id
+                                  (:some aid)
+                                    .unwrap-or (get articles-map aid) empty-wire-map
+                                  (:none) empty-wire-map
+                              assert-type
+                                {}
+                                  :article $ assert-type article-data schema/WireData
+                                  :paragraph-id $ paragraph-id-to-wire session-map
+                                  :focuses $ assert-type (twig-focuses :paragraph-id sessions users) schema/WireData
+                                  :members $ assert-type (twig-members article-id sessions users) schema/WireData
+                                , schema/WireData
+                            :profile $ assert-type (twig-profile sessions users) schema/WireData
+                            _ $ assert-type empty-wire-map schema/WireData
+                      authed-router $ assoc router :data route-data
+                    -> base-data
+                      assoc :user $ assert-type user-proj schema/WireData
+                      assoc :router $ assert-type authed-router schema/WireData
+                      assoc :count $ assert-type (count sessions) schema/WireData
+                      assoc :color $ assert-type (rand-hex-color!) schema/WireData
+          :schema $ quote $ Fn Db (Option Session) Records
+            -> $ Map Tag schema/WireData
+            :generics Db Session Records
             :features :io
             :open :decode
           :tests $ []
@@ -2690,61 +2844,51 @@
         'twig-focuses $ %{} 'CodeEntry
           :code $ quote $ defn twig-focuses (router-id sessions users)
             let
-                sessions-map $ decode-map-as sessions $ Map Number (Map Tag Dynamic)
-                users-map $ decode-map-as users $ Map String (Map Tag Dynamic)
-                filtered $ decode-map-as
-                  filter-kv sessions-map $ fn (k session)
-                    let
-                        session-map $ decode-map-as session $ Map Tag Dynamic
-                        router-map $ decode-map-as (required-field session-map :router) (Map Tag Dynamic)
-                      and (field-is? router-map :name :article)
-                        .some? $ optional-field session-map :user-id
-                        .some? $ optional-field session-map router-id
-                  Map Number $ Map Tag Dynamic
-                result $ -> filtered (map-entries)
-                  map $ fn (entry)
-                    let
-                        k $ :key entry
-                        session-map $ :value entry
-                        article-id $ required-field session-map router-id
-                        user-id $ decode-map-as (required-field session-map :user-id) 'String
-                      {} (:id article-id)
-                        :name $ match (get users-map user-id)
-                          (:none) None
-                          (:some user-map)
-                            .unwrap-or (get user-map :name) None
-                        :sid k
-                  group-by $ fn (x)
-                    decode-map-as (required-field x :id) 'String
-              , result
+                empty-grouped $ assert-type ({})
+                  Map String $ List $ Map Tag schema/WireData
+                empty-list $ assert-type ([])
+                  List $ Map Tag schema/WireData
+              foldl (map-entries sessions) empty-grouped $ fn (acc pair)
+                let
+                    sid $ :key pair
+                    session-map $ :value pair
+                    router-map $ schema/wire-as-tag-map $ required-field session-map :router
+                  if
+                    and
+                      = (Some :article) (schema/wire-opt-tag router-map :name)
+                      .some? $ schema/wire-opt-str session-map :user-id
+                    match (schema/wire-opt-str session-map router-id)
+                      (:none) acc
+                      (:some target-id)
+                        let
+                            uname $ read-session-user-name users session-map
+                            badge $ assert-type
+                              {} (:id target-id)
+                                :name $ user-name-to-wire uname
+                                :sid sid
+                              Map Tag schema/WireData
+                            prev $ .unwrap-or (get acc target-id) empty-list
+                          assoc acc target-id $ append prev badge
+                    , acc
           :schema $ quote $ Fn Tag
-            Map Number $ Map Tag Dynamic
-            Map String $ Map Tag Dynamic
-            -> $ Map String $ List (Map Tag Dynamic)
-            :open :decode
+            Map Number $ Map Tag schema/WireData
+            Map String $ Map Tag schema/WireData
+            -> $ Map String $ List (Map Tag schema/WireData)
         'twig-members $ %{} 'CodeEntry
           :code $ quote $ defn twig-members (article-id sessions users)
-            let
-                sessions-map $ decode-map-as sessions $ Map Number (Map Tag Dynamic)
-                users-map $ decode-map-as users $ Map String (Map Tag Dynamic)
+            filter-map-kv sessions $ fn (k session-map)
               let
-                  filtered $ decode-map-as
-                    filter-kv sessions-map $ fn (k session)
-                      let
-                          session-map $ decode-map-as session $ Map Tag Dynamic
-                          router $ decode-map-as (required-field session-map :router) (Map Tag Dynamic)
-                        and (field-is? router :name :article)
-                          = article-id $ optional-field session-map :article-id
-                    Map Number $ Map Tag Dynamic
-                filter-map-kv filtered $ fn (k session)
-                  let
-                      session-map $ decode-map-as session $ Map Tag Dynamic
-                    MapEntryDecision :keep k $ user-name-to-wire $ read-session-user-name users-map session-map
-          :schema $ quote $ Fn (Option Dynamic)
-            Map Number $ Map Tag Dynamic
-            Map String $ Map Tag Dynamic
-            -> $ Map Number app.schema/WireData
-            :open :decode
+                  router $ schema/wire-as-tag-map $ required-field session-map :router
+                if
+                  and
+                    = (Some :article) (schema/wire-opt-tag router :name)
+                    = article-id $ schema/wire-opt-str session-map :article-id
+                  MapEntryDecision :keep k $ user-name-to-wire $ read-session-user-name users session-map
+                  MapEntryDecision :drop
+          :schema $ quote $ Fn (Option String)
+            Map Number $ Map Tag schema/WireData
+            Map String $ Map Tag schema/WireData
+            -> $ Map Number schema/WireData
           :tests $ [] $ %{} 'TestEntry (:name |member-and-profile-keep-session-keys)
             :code $ quote $ let
                 sessions $ {}
@@ -2763,34 +2907,26 @@
             :tags $ #{} :business :unit
         'twig-profile $ %{} 'CodeEntry
           :code $ quote $ defn twig-profile (sessions users)
-            let
-                sessions-map $ decode-map-as sessions $ Map Number (Map Tag Dynamic)
-                users-map $ decode-map-as users $ Map String (Map Tag Dynamic)
-                filtered $ decode-map-as
-                  filter-kv sessions-map $ fn (k session)
-                    .some? $ optional-field
-                      decode-map-as session $ Map Tag Dynamic
-                      , :user-id
-                  Map Number $ Map Tag Dynamic
-              filter-map-kv filtered $ fn (k session)
-                let
-                    session-map $ decode-map-as session $ Map Tag Dynamic
-                  MapEntryDecision :keep k $ user-name-to-wire $ read-session-user-name users-map session-map
+            filter-map-kv sessions $ fn (k session-map)
+              if
+                .some? $ schema/wire-opt-str session-map :user-id
+                MapEntryDecision :keep k $ user-name-to-wire $ read-session-user-name users session-map
+                MapEntryDecision :drop
           :schema $ quote $ Fn
-            Map Number $ Map Tag Dynamic
-            Map String $ Map Tag Dynamic
-            -> $ Map Number app.schema/WireData
-            :open :decode
+            Map Number $ Map Tag schema/WireData
+            Map String $ Map Tag schema/WireData
+            -> $ Map Number schema/WireData
         'user-name-to-wire $ %{} 'CodeEntry
           :doc "|Wire encoder for member/profile maps: the client renders a nil name as an empty span."
           :code $ quote $ defn user-name-to-wire (user-name)
             match user-name
               (:some value) value
               (:none) None
-          :schema $ quote $ Fn (Option String) (-> app.schema/WireData)
+          :schema $ quote $ Fn (Option String) (-> schema/WireData)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.twig.container $ :require
           app.decode :refer $ required-field optional-field field-is?
+          app.schema :as schema
           app.twig.user :refer $ twig-user
           calcit.std.rand :refer $ rand-hex-color!
           app.util :refer $ filter-kv
@@ -3575,10 +3711,34 @@
         'ArticleRecord $ %{} 'CodeEntry (:doc "|Closed article entity stored in TabletwoDb.")
           :code $ quote $ defstruct ArticleRecord (:id String) (:title String)
             :paragraphs $ Map String app.wasi-model/ParagraphRecord
+            :impls diff/ToTwigVal
           :schema $ quote StructDef
+        'ArticleRecord-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl ArticleRecord diff/ToTwigVal (.to-twig-val twig-article-full)
+          :schema $ quote Impl
         'ArticleTitleEdit $ %{} 'CodeEntry (:doc "|Closed payload for :article/title.")
           :code $ quote $ defstruct ArticleTitleEdit (:id String) (:title String)
           :schema $ quote StructDef
+        'ClientTwigView $ %{} 'CodeEntry
+          :code $ quote $ defstruct ClientTwigView (:logged-in? Bool) (:session app.wasi-model/TabletwoSession) (:reel-length Number)
+            :user $ Option diff/TwigVal
+            :router $ Option diff/TwigVal
+            :count $ Option Number
+            :color $ Option String
+            :impls diff/ToTwigVal
+          :schema $ quote StructDef
+        'ClientTwigView-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl ClientTwigView diff/ToTwigVal (.to-twig-val client-twig-view->twig-val)
+          :schema $ quote Impl
+        'FocusBadge $ %{} 'CodeEntry
+          :code $ quote $ defstruct FocusBadge (:id String)
+            :name $ Option String
+            :sid Number
+            :impls diff/ToTwigVal
+          :schema $ quote StructDef
+        'FocusBadge-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl FocusBadge diff/ToTwigVal (.to-twig-val focus-badge->twig-val)
+          :schema $ quote Impl
         'MoveKeys $ %{} 'CodeEntry (:doc "|Closed payload for :paragraph/move.")
           :code $ quote $ defstruct MoveKeys (:target String) (:base String)
           :schema $ quote StructDef
@@ -3587,8 +3747,11 @@
           :schema $ quote StructDef
         'ParagraphRecord $ %{} 'CodeEntry
           :doc "|Closed paragraph entity stored in ArticleRecord."
-          :code $ quote $ defstruct ParagraphRecord (:id String) (:content String) (:time Number)
+          :code $ quote $ defstruct ParagraphRecord (:id String) (:content String) (:time Number) (:impls diff/ToTwigVal)
           :schema $ quote StructDef
+        'ParagraphRecord-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl ParagraphRecord diff/ToTwigVal (.to-twig-val twig-paragraph)
+          :schema $ quote Impl
         'TabletwoDb $ %{} 'CodeEntry (:doc "|Closed root Tabletwo database state.")
           :code $ quote $ defstruct TabletwoDb
             :sessions $ Map Number app.wasi-model/TabletwoSession
@@ -3603,7 +3766,11 @@
             :messages $ Map String cumulo-reel.realtime/MessageRecord
             :article-id $ Option String
             :paragraph-id $ Option String
+            :impls diff/ToTwigVal
           :schema $ quote StructDef
+        'TabletwoSession-ToTwigVal $ %{} 'CodeEntry
+          :code $ quote $ defimpl TabletwoSession diff/ToTwigVal (.to-twig-val twig-session)
+          :schema $ quote Impl
         'WireOp $ %{} 'CodeEntry
           :doc "|Closed client wire operation matching Tabletwo protocol."
           :code $ quote $ defenum WireOp (:session/remove-message String) (:session/view-article String) (:user/log-in cumulo-reel.realtime/CredentialsPair) (:user/sign-up cumulo-reel.realtime/CredentialsPair) (:user/log-out) (:router/change cumulo-reel.realtime/RouterState) (:paragraph/prepend) (:paragraph/append-to String) (:paragraph/content app.wasi-model/ParagraphContentEdit) (:paragraph/remove String) (:paragraph/move app.wasi-model/MoveKeys) (:paragraph/edit String) (:paragraph/finish-editing) (:article/create String) (:article/remove-one String) (:article/title app.wasi-model/ArticleTitleEdit)
@@ -3979,6 +4146,24 @@
           :code $ quote $ defn apply-wire-op-db (db op sid op-id op-time)
             :db $ apply-wire-op db op sid op-id op-time
           :schema $ quote $ Fn TabletwoDb WireOp Number String Number (-> TabletwoDb)
+        'client-twig-view->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn client-twig-view->twig-val (view)
+            let
+                base-entries $ []
+                  diff/twig-field :logged-in? $ diff/bool->twig-val $ :logged-in? view
+                  diff/twig-field :session $ .to-twig-val $ :session view
+                  diff/twig-field :reel-length $ diff/num->twig-val $ :reel-length view
+              match (:user view)
+                (:none) (diff/twig-fields base-entries)
+                (:some user-twig)
+                  diff/twig-fields $ -> base-entries
+                    append $ diff/twig-field :user user-twig
+                    append $ diff/twig-field :router $ match (:router view)
+                      (:some r) r
+                      (:none) (diff/TwigVal :nil)
+                    append $ diff/twig-field :count $ diff/twig-opt-num (:count view)
+                    append $ diff/twig-field :color $ diff/twig-opt-str (:color view)
+          :schema $ quote $ Fn ClientTwigView (-> diff/TwigVal)
         'empty-db $ %{} 'CodeEntry (:doc "|Construct empty TabletwoDb.")
           :code $ quote $ defn empty-db ()
             TabletwoDb :sessions ({}) :users ({}) :articles $ {}
@@ -4068,6 +4253,13 @@
                 edn/fmt-str $ :password u
                 , "|)"
           :schema $ quote $ Fn cr/UserRecord (-> String)
+        'focus-badge->twig-val $ %{} 'CodeEntry
+          :code $ quote $ defn focus-badge->twig-val (b)
+            diff/twig-fields $ []
+              diff/twig-field :id $ diff/str->twig-val $ :id b
+              diff/twig-field :name $ diff/twig-opt-str $ :name b
+              diff/twig-field :sid $ diff/num->twig-val $ :sid b
+          :schema $ quote $ Fn FocusBadge (-> diff/TwigVal)
         'format-patch-map-frame $ %{} 'CodeEntry
           :doc "|Diff prev? and next TwigVal into Tabletwo map patch frame {} (:kind :patch) (:data ...)."
           :code $ quote $ defn format-patch-map-frame (prev? next-view)
@@ -4583,25 +4775,21 @@
           :doc "|Project closed TwigVal view matching app.twig.container/twig-container."
           :code $ quote $ defn project-client-twig (db sess rlen now-ms)
             let
-                base-entries $ []
-                  diff/twig-entry-tag |logged-in? $ diff/TwigVal :bool $ .some? (:user-id sess)
-                  diff/twig-entry-tag |session $ twig-session sess
-                  diff/twig-entry-tag |reel-length $ diff/TwigVal :number rlen
-              match (:user-id sess)
-                (:none) (diff/TwigVal :map base-entries)
-                (:some uid)
-                  let
-                      user-twig $ match
-                        &map:get (:users db) uid
-                        (:none)
-                          diff/TwigVal :map $ []
-                        (:some u) (cr/twig-user-view u)
-                    diff/TwigVal :map $ -> base-entries
-                      append $ diff/twig-entry-tag |user user-twig
-                      append $ diff/twig-entry-tag |router $ twig-authed-router db sess
-                      append $ diff/twig-entry-tag |count $ diff/TwigVal :number
-                        &map:count $ :sessions db
-                      append $ diff/twig-entry-tag |color $ diff/TwigVal :string (hex-color-from-seed now-ms)
+                view $ match (:user-id sess)
+                  (:none)
+                    ClientTwigView :logged-in? false :session sess :reel-length rlen :user None :router None :count None :color None
+                  (:some uid)
+                    let
+                        user-twig $ match
+                          &map:get (:users db) uid
+                          (:none)
+                            diff/TwigVal :map $ []
+                          (:some u) (cr/twig-user-view u)
+                        router-twig $ twig-authed-router db sess
+                        sess-count $ &map:count $ :sessions db
+                        color-hex $ hex-color-from-seed now-ms
+                      ClientTwigView :logged-in? true :session sess :reel-length rlen :user (Some user-twig) :router (Some router-twig) :count (Some sess-count) :color $ Some color-hex
+              .to-twig-val view
           :schema $ quote $ Fn TabletwoDb TabletwoSession Number Number (-> diff/TwigVal)
         'project-profile-members $ %{} 'CodeEntry
           :doc "|Collect logged-in sessions as Map Number (Option String)."
@@ -4696,11 +4884,11 @@
             let
                 para-entries $ &map:fold-kv (:paragraphs a) ([])
                   fn (acc pid p)
-                    append acc $ diff/twig-entry-str pid $ twig-paragraph p
-              diff/TwigVal :map $ []
-                diff/twig-entry-tag |id $ diff/TwigVal :string $ :id a
-                diff/twig-entry-tag |title $ diff/TwigVal :string $ :title a
-                diff/twig-entry-tag |paragraphs $ diff/TwigVal :map para-entries
+                    append acc $ diff/twig-entry-str pid $ .to-twig-val p
+              diff/twig-fields $ []
+                diff/twig-field :id $ diff/str->twig-val $ :id a
+                diff/twig-field :title $ diff/str->twig-val $ :title a
+                diff/twig-field :paragraphs $ diff/TwigVal :map para-entries
           :schema $ quote $ Fn ArticleRecord (-> diff/TwigVal)
         'twig-article-members $ %{} 'CodeEntry
           :doc "|Project active members viewing the same article."
@@ -4785,10 +4973,7 @@
           :schema $ quote $ Fn TabletwoDb TabletwoSession (-> diff/TwigVal)
         'twig-focus-entry $ %{} 'CodeEntry (:doc "|Encode a single focus badge TwigVal.")
           :code $ quote $ defn twig-focus-entry (item-id uname? sid)
-            diff/TwigVal :map $ []
-              diff/twig-entry-tag |id $ diff/TwigVal :string item-id
-              diff/twig-entry-tag |name $ diff/twig-opt-str uname?
-              diff/twig-entry-tag |sid $ diff/TwigVal :number sid
+            .to-twig-val $ FocusBadge :id item-id :name uname? :sid sid
           :schema $ quote $ Fn String (Option String) Number (-> diff/TwigVal)
         'twig-focuses-map $ %{} 'CodeEntry
           :doc "|Group active editor sessions by :article-id or :paragraph-id into TwigVal."
@@ -4821,22 +5006,22 @@
           :schema $ quote $ Fn Tag (Map Number TabletwoSession) (Map String cr/UserRecord) (-> diff/TwigVal)
         'twig-paragraph $ %{} 'CodeEntry (:doc "|Encode ParagraphRecord into TwigVal.")
           :code $ quote $ defn twig-paragraph (p)
-            diff/TwigVal :map $ []
-              diff/twig-entry-tag |id $ diff/TwigVal :string $ :id p
-              diff/twig-entry-tag |content $ diff/TwigVal :string $ :content p
-              diff/twig-entry-tag |time $ diff/TwigVal :number $ :time p
+            diff/twig-fields $ []
+              diff/twig-field :id $ diff/str->twig-val $ :id p
+              diff/twig-field :content $ diff/str->twig-val $ :content p
+              diff/twig-field :time $ diff/num->twig-val $ :time p
           :schema $ quote $ Fn ParagraphRecord (-> diff/TwigVal)
         'twig-session $ %{} 'CodeEntry (:doc "|Encode TabletwoSession into TwigVal.")
           :code $ quote $ defn twig-session (s)
-            diff/TwigVal :map $ []
-              diff/twig-entry-tag |id $ diff/TwigVal :number $ :id s
-              diff/twig-entry-tag |user-id $ diff/twig-opt-str $ :user-id s
-              diff/twig-entry-tag |nickname $ diff/twig-opt-str $ :nickname s
-              diff/twig-entry-tag |router $ cr/twig-router-state (:router s)
+            diff/twig-fields $ []
+              diff/twig-field :id $ diff/num->twig-val $ :id s
+              diff/twig-field :user-id $ diff/twig-opt-str $ :user-id s
+              diff/twig-field :nickname $ diff/twig-opt-str $ :nickname s
+              diff/twig-field :router $ cr/twig-router-state (:router s)
                 route-tag->str $ :name $ :router s
-              diff/twig-entry-tag |messages $ cr/twig-messages-map $ :messages s
-              diff/twig-entry-tag |article-id $ diff/twig-opt-str $ :article-id s
-              diff/twig-entry-tag |paragraph-id $ diff/twig-opt-str $ :paragraph-id s
+              diff/twig-field :messages $ cr/twig-messages-map $ :messages s
+              diff/twig-field :article-id $ diff/twig-opt-str $ :article-id s
+              diff/twig-field :paragraph-id $ diff/twig-opt-str $ :paragraph-id s
           :schema $ quote $ Fn TabletwoSession (-> diff/TwigVal)
         'update-session-in-db $ %{} 'CodeEntry
           :doc "|Replace session at sid in TabletwoDb preserving other slices."

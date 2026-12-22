@@ -88,9 +88,9 @@
       :reference |0.2.55
       :repository |calcit-lang/js-ffi
       :dependencies $ {}
-    |calcit-lang/recollect $ {} (:commit |38485a205e9bc734c2ef19a9940fcfbb194b2f42)
+    |calcit-lang/recollect $ {} (:commit |1c54fc86c1b0f7f5acb32d850012828f7afc8323)
       :ref-kind :tag
-      :reference |0.5.0
+      :reference |0.5.1
       :repository |calcit-lang/recollect
       :dependencies $ {}
     |mvc-works/ws-edn.calcit $ {} (:commit |801c4e6ad1882ad618244c70798854a15d2f2951)
