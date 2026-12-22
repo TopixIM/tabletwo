@@ -2804,6 +2804,7 @@
           :examples $ []
           :schema $ quote $ Fn Dynamic (Option Dynamic) Dynamic
             -> $ Map Tag Dynamic
+            :features :io
             :open :decode
           :tests $ []
             %{} 'TestEntry

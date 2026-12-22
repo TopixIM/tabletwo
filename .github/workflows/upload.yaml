@@ -59,9 +59,11 @@ jobs:
         calcit calcit.cirru edit format
         git diff --exit-code -- calcit.cirru
         client_args=()
-        while IFS= read -r namespace; do client_args+=(--ns "$namespace"); done < <(calcit query ns --format json | jq -r '.data.namespaces[] | select(. != "app.server" and . != "app.wasi-model" and . != "app.wasi-server" and . != "app.wasi-host")')
+        while IFS= read -r namespace; do client_args+=(--ns "$namespace"); done < <(calcit query ns --format json | jq -r '.data.namespaces[] | select(. != "app.server" and . != "app.updater" and (startswith("app.twig.") | not) and (startswith("app.updater.") | not) and . != "app.wasi-model" and . != "app.wasi-server" and . != "app.wasi-host")')
         calcit calcit.cirru --check-only "${client_args[@]}"
-        calcit calcit.cirru --entry server --check-only --ns app.server
+        server_args=()
+        while IFS= read -r namespace; do server_args+=(--ns "$namespace"); done < <(calcit query ns --format json | jq -r '.data.namespaces[] | select(. == "app.server" or . == "app.updater" or startswith("app.twig.") or startswith("app.updater."))')
+        calcit calcit.cirru --entry server --check-only "${server_args[@]}"
         calcit calcit.cirru --entry wasi-server --check-only --ns app.wasi-model --ns app.wasi-server
         calcit calcit.cirru --entry wasi-host --check-only
         calcit calcit.cirru --check-only
