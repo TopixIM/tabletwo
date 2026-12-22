@@ -14,5 +14,5 @@
     |calcit-lang/calcit-wss |0.3.11
     |calcit-lang/calcit.std |0.3.0
     |calcit-lang/js-ffi |0.2.55
-    |calcit-lang/recollect |0.5.0
+    |calcit-lang/recollect |0.5.1
     |mvc-works/ws-edn.calcit |0.3.28
