@@ -923,7 +923,7 @@
                 let
                     event $ js-ffi.browser/drag-event-host $ :event e
                     data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                      js-nullish->option $ calcit.js/js-get event :data-transfer
+                      js-nullish->option $ .-data-transfer event
                   .set-data! data-transfer |text $ str sort-id
                 , &unit
               span
@@ -1310,7 +1310,7 @@
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                          js-nullish->option $ calcit.js/js-get event :data-transfer
+                          js-nullish->option $ .-data-transfer event
                         data $ data-transfer .get-data |text
                       event .stop-propagation!
                       if (not= sort-id data)
@@ -1347,7 +1347,7 @@
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                          js-nullish->option $ calcit.js/js-get event :data-transfer
+                          js-nullish->option $ .-data-transfer event
                       data-transfer .set-data! |text $ str sort-id
                     , &unit
                   comp-info-list focus-list
