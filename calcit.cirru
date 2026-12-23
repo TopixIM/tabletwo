@@ -300,7 +300,7 @@
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show edit-plugin d! $ fn (result)
-                          fn-type $ Fn String $ -> Unit
+                          fn-type $ Fn String (-> Unit) (:features :io :state)
                           println "|as result:" result
                           let
                               title $ decode-map-as result String
@@ -319,7 +319,7 @@
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show remove-plugin d! $ fn ()
-                          fn-type $ Fn $ -> Unit
+                          fn-type $ Fn (-> Unit) (:features :io :state)
                           d! $ app.schema/Op :article/remove-one article-id
                           , &unit
                         , &unit
@@ -388,7 +388,7 @@
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show create-plugin d! $ fn (result)
-                          fn-type $ Fn String $ -> Unit
+                          fn-type $ Fn String (-> Unit) (:features :io :state)
                           let
                               title $ decode-map-as result String
                             when
@@ -844,7 +844,7 @@
                           Fn *dispatch-op (-> Unit) (:features :io :state)
                           -> Unit
                         .show remove-plugin d! $ fn ()
-                          fn-type $ Fn $ -> Unit
+                          fn-type $ Fn (-> Unit) (:features :io :state)
                           d! $ app.schema/Op :paragraph/remove sort-id
                           , &unit
                         , &unit
