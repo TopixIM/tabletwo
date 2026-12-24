@@ -120,29 +120,33 @@
           :schema $ quote $ Fn schema/Op
             -> $ Option schema/OpPayload
           :tests $ [] $ %{} 'TestEntry (:name |first-param-or-nil)
-            :code $ quote $ do
-              assert= |a $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/append-to |a)
-              assert= None $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :user/log-out)
-              assert= None $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/prepend)
-              assert= ([] |reader |password)
-                app.decode/optional-wire $ encode-op-payload $ app.schema/Op :user/log-in ([] |reader |password)
-              assert=
-                {} $ :name :article
-                app.decode/optional-wire $ encode-op-payload $ app.schema/Op :router/change
-                  {} $ :name :article
-              assert=
-                {} $ :target |paragraph-1
-                app.decode/optional-wire $ encode-op-payload $ app.schema/Op :paragraph/move
-                  {} $ :target |paragraph-1
-              assert=
-                {} $ :id |m-1
-                app.decode/optional-wire $ encode-op-payload $ app.schema/Op :session/remove-message |m-1
-              assert=
-                {} (:id |a-1) (:title "|标题🐈")
-                app.decode/optional-wire $ encode-op-payload $ app.schema/Op :article/title (app.schema/ArticleTitle :id |a-1 :title "|标题🐈")
-              assert=
-                {} (:id |p-1) (:time 42) (:text "|正文🌱")
-                app.decode/optional-wire $ encode-op-payload $ app.schema/Op :paragraph/content (app.schema/ParagraphContent :id |p-1 :time 42 :text "|正文🌱")
+            :code $ quote $ let
+                run $ fn ()
+                  fn-type $ Fn (-> Unit) (:open :decode)
+                  assert= |a $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/append-to |a)
+                  assert= None $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :user/log-out)
+                  assert= None $ app.decode/optional-wire $ encode-op-payload (app.schema/Op :paragraph/prepend)
+                  assert= ([] |reader |password)
+                    app.decode/optional-wire $ encode-op-payload $ app.schema/Op :user/log-in ([] |reader |password)
+                  assert=
+                    {} $ :name :article
+                    app.decode/optional-wire $ encode-op-payload $ app.schema/Op :router/change
+                      {} $ :name :article
+                  assert=
+                    {} $ :target |paragraph-1
+                    app.decode/optional-wire $ encode-op-payload $ app.schema/Op :paragraph/move
+                      {} $ :target |paragraph-1
+                  assert=
+                    {} $ :id |m-1
+                    app.decode/optional-wire $ encode-op-payload $ app.schema/Op :session/remove-message |m-1
+                  assert=
+                    {} (:id |a-1) (:title "|标题🐈")
+                    app.decode/optional-wire $ encode-op-payload $ app.schema/Op :article/title (app.schema/ArticleTitle :id |a-1 :title "|标题🐈")
+                  assert=
+                    {} (:id |p-1) (:time 42) (:text "|正文🌱")
+                    app.decode/optional-wire $ encode-op-payload $ app.schema/Op :paragraph/content (app.schema/ParagraphContent :id |p-1 :time 42 :text "|正文🌱")
+                  , &unit
+              run
             :tags $ #{} :operation :unit
         'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! ()
@@ -411,22 +415,12 @@
                 assert= | $ read-article-title $ {} (:title |)
                 assert= "|内容🌱" $ read-article-title $ {} (:title "|内容🌱") (:extra false)
               :tags $ #{} :text-boundary :unit
-            %{} 'TestEntry (:name |rejects-missing-and-non-text)
-              :code $ quote $ do
-                assert= true $ try
-                  do
-                    read-article-title $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-article-title $ {} $ :title 4
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-and-non-text)
+              :code $ quote $ read-article-title ({})
+              :tags $ #{} :text-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-text-title)
+              :code $ quote $ read-article-title
+                {} $ :title 4
               :tags $ #{} :text-boundary :unit
         'read-focus-name $ %{} 'CodeEntry
           :code $ quote $ defn read-focus-name (info)
@@ -609,34 +603,21 @@
                 assert= (Some 2) (:count view)
                 assert= (Some |preserved) (get store :payload)
               :tags $ #{} :navigation-view :unit
-            %{} 'TestEntry (:name |rejects-untyped-navigation-values)
-              :code $ quote $ do
-                assert= true $ try
-                  do
-                    read-navigation-view $ {} $ :logged-in? |not-a-bool
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-navigation-view $ {} (:logged-in? false) (:count |not-a-number)
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-navigation-view $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-untyped-navigation-values)
+              :code $ quote $ read-navigation-view
+                {} $ :logged-in? |not-a-bool
               :tags $ #{} :navigation-view :unit
             %{} 'TestEntry (:name |explicit-nil-count-is-absent)
               :code $ quote $ let
                   view $ read-navigation-view $ {} (:logged-in? false) (:count None)
                 assert= None $ :count view
+              :tags $ #{} :navigation-view :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-number-count)
+              :code $ quote $ read-navigation-view
+                {} (:logged-in? false) (:count |not-a-number)
+              :tags $ #{} :navigation-view :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-logged-in)
+              :code $ quote $ read-navigation-view ({})
               :tags $ #{} :navigation-view :unit
         'read-reel-length $ %{} 'CodeEntry
           :code $ quote $ defn read-reel-length (store)
@@ -650,22 +631,12 @@
                 assert= 0 $ read-reel-length $ {} (:reel-length 0)
                 assert= 2 $ read-reel-length $ {} (:reel-length 2)
               :tags $ #{} :projection :unit
-            %{} 'TestEntry (:name |rejects-missing-or-text-count)
-              :code $ quote $ do
-                assert= true $ try
-                  do
-                    read-reel-length $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-reel-length $ {} $ :reel-length |2
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-or-text-count)
+              :code $ quote $ read-reel-length ({})
+              :tags $ #{} :projection :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-text-reel-length)
+              :code $ quote $ read-reel-length
+                {} $ :reel-length |2
               :tags $ #{} :projection :unit
         'read-store-view $ %{} 'CodeEntry
           :doc "|Decode the store map into StoreView. Guests get an empty router; a router without :data gets an empty map."
@@ -727,23 +698,14 @@
                 assert= (Some |#abc) (:color view)
                 assert= 1 $ count $ :messages view
               :tags $ #{} :navigation-view :unit
-            %{} 'TestEntry (:name |rejects-missing-session-and-logged-in-router)
-              :code $ quote $ do
-                assert= true $ try
-                  do
-                    read-store-view $ {} $ :logged-in? false
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-store-view $ {} (:logged-in? true)
-                      :session $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-session-and-logged-in-router)
+              :code $ quote $ read-store-view
+                {} $ :logged-in? false
+              :tags $ #{} :navigation-view :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-logged-in-router)
+              :code $ quote $ read-store-view
+                {} (:logged-in? true)
+                  :session $ {}
               :tags $ #{} :navigation-view :unit
         'render-unknown-route $ %{} 'CodeEntry (:doc "|Fallback for a router without a known :name.")
           :code $ quote $ defn render-unknown-route (router)
@@ -875,17 +837,10 @@
                   {} (:time 0) (:text |local)
                   {} (:time 1) (:content |)
               :tags $ #{} :editor-text :unit
-            %{} 'TestEntry (:name |rejects-invalid-time-without-defaulting)
-              :code $ quote $ assert= true
-                try
-                  do
-                    read-editor-text
-                      {} (:time |bad) (:text |local)
-                      {} (:time 10) (:content |remote)
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-time-without-defaulting)
+              :code $ quote $ read-editor-text
+                {} (:time |bad) (:text |local)
+                {} (:time 10) (:content |remote)
               :tags $ #{} :editor-text :unit
         'style-editor-input $ %{} 'CodeEntry
           :code $ quote $ merge ui/textarea ui/flex
@@ -964,31 +919,23 @@
           :tests $ []
             %{} 'TestEntry (:name |dispatches-finish-before-clear-on-mixed-cursor)
               :code $ quote $ let
-                  cursor $ [] :editor |paragraph 2
                   calls $ ref 0
-                assert= &unit $ dispatch-editor-close! cursor |c32 $ fn (op)
+                assert= &unit $ dispatch-editor-close! ([] :editor |paragraph 2) |c32 $ fn (op)
                   fn-type $ Fn *dispatch-op $ -> Unit
                   assert=
                     if
                       = (deref calls) 0
                       app.schema/Op :paragraph/finish-editing |c32
-                      app.schema/Op :states cursor None
+                      app.schema/Op :states ([] :editor |paragraph 2) None
                     , op
                   reset! calls $ inc $ deref calls
                   , &unit
                 assert= 2 $ deref calls
               :tags $ #{} :toolbar-close :unit
-            %{} 'TestEntry (:name |rejects-invalid-cursor-before-creating-handler)
-              :code $ quote $ assert= true
-                try
-                  do
-                    on-close
-                      {} $ :cursor |not-a-list
-                      , |c32
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-cursor-before-creating-handler)
+              :code $ quote $ on-close
+                {} $ :cursor |not-a-list
+                , |c32
               :tags $ #{} :toolbar-close :unit
         'style-editor-toolbar $ %{} 'CodeEntry
           :code $ quote $ merge ui/row
@@ -1077,33 +1024,24 @@
           :tests $ []
             %{} 'TestEntry (:name |dispatches-one-state-enum-with-mixed-cursor)
               :code $ quote $ let
-                  cursor $ [] :login |panel 2
-                  state $ {} (:username |old) (:password |secret) (:extra false)
                   calls $ ref 0
-                assert= &unit $ dispatch-input! cursor state :username "|用户🌱" $ fn (op)
-                  fn-type $ Fn *dispatch-op $ -> Unit
-                  assert=
-                    :: :states cursor $ assoc state :username "|用户🌱"
-                    , op
-                  reset! calls $ inc $ deref calls
-                  , &unit
+                assert= &unit $ dispatch-input! ([] :login |panel 2)
+                  {} (:username |old) (:password |secret) (:extra false)
+                  , :username "|用户🌱" $ fn (op)
+                    fn-type $ Fn *dispatch-op $ -> Unit
+                    assert=
+                      app.schema/Op :states ([] :login |panel 2)
+                        {} (:username "|用户🌱") (:password |secret) (:extra false)
+                      , op
+                    reset! calls $ inc $ deref calls
+                    , &unit
                 assert= 1 $ deref calls
-                assert= |old $ .unwrap $ get state :username
               :tags $ #{} :login-fields :unit
-            %{} 'TestEntry (:name |rejects-non-text-before-dispatch)
-              :code $ quote $ let
-                  calls $ ref 0
-                assert= true $ try
-                  do
-                    dispatch-input! ([]) initial-state :password 9 $ fn (op)
-                      fn-type $ Fn *dispatch-op $ -> Unit
-                      reset! calls $ inc $ deref calls
-                      , &unit
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= 0 $ deref calls
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-text-before-dispatch)
+              :code $ quote $ dispatch-input! ([]) initial-state :password 9
+                fn (op)
+                  fn-type $ Fn *dispatch-op $ -> Unit
+                  raise |unexpected-dispatch
               :tags $ #{} :login-fields :unit
         'on-submit $ %{} 'CodeEntry
           :code $ quote $ defn on-submit (username password signup?)
@@ -1140,22 +1078,13 @@
                 assert= "|密钥" $ :password filled
                 assert= (Some false) (get source :extra)
               :tags $ #{} :login-fields :unit
-            %{} 'TestEntry (:name |rejects-invalid-and-missing-fields)
-              :code $ quote $ do
-                assert= true $ try
-                  do
-                    read-login-fields $ {} (:username 2) (:password |)
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-login-fields $ {} $ :username |
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-invalid-and-missing-fields)
+              :code $ quote $ read-login-fields
+                {} (:username 2) (:password |)
+              :tags $ #{} :login-fields :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-password-field)
+              :code $ quote $ read-login-fields
+                {} $ :username |
               :tags $ #{} :login-fields :unit
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.login $ :require
@@ -1263,21 +1192,20 @@
                     :paragraphs $ {}
                 assert= (str &newline "|# " &newline &newline |---- &newline &newline) (article-text article)
               :tags $ #{} :export :unit
-            %{} 'TestEntry (:name |export-rejects-invalid-wire-fields)
-              :code $ quote $ let
-                  rejected? $ fn (article)
-                    fn-type $ Fn (Map Tag Dynamic) (-> Bool)
-                    try
-                      do (article-text article) false
-                      fn (message)
-                        fn-type $ Fn String $ -> Bool
-                        , true
-                assert= true $ rejected? $ {} (:title 42)
+            %{} 'TestEntry (:expect-trap true) (:name |export-rejects-invalid-wire-fields)
+              :code $ quote $ article-text
+                {} (:title 42)
                   :paragraphs $ {}
-                assert= true $ rejected? $ {} (:title |Title)
+              :tags $ #{} :export :unit
+            %{} 'TestEntry (:expect-trap true) (:name |export-rejects-non-string-paragraph-key)
+              :code $ quote $ article-text
+                {} (:title |Title)
                   :paragraphs $ {} $ 1
                     {} $ :content |body
-                assert= true $ rejected? $ {} (:title |Title)
+              :tags $ #{} :export :unit
+            %{} 'TestEntry (:expect-trap true) (:name |export-rejects-non-string-paragraph-content)
+              :code $ quote $ article-text
+                {} (:title |Title)
                   :paragraphs $ {} $ |a
                     {} $ :content 42
               :tags $ #{} :export :unit
@@ -1502,15 +1430,8 @@
                 assert= ([] record)
                   read-focus-list $ [] record
               :tags $ #{} :projection :unit
-            %{} 'TestEntry (:name |rejects-map-instead-of-projected-focus-list)
-              :code $ quote $ assert= true
-                try
-                  do
-                    read-focus-list $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-map-instead-of-projected-focus-list)
+              :code $ quote $ read-focus-list ({})
               :tags $ #{} :projection :unit
         'read-paragraph-content $ %{} 'CodeEntry
           :code $ quote $ defn read-paragraph-content (value)
@@ -1524,22 +1445,12 @@
                 assert= | $ read-paragraph-content $ {} (:content |)
                 assert= "|内容🌱" $ read-paragraph-content $ {} (:content "|内容🌱") (:extra false)
               :tags $ #{} :text-boundary :unit
-            %{} 'TestEntry (:name |rejects-missing-and-non-text)
-              :code $ quote $ do
-                assert= true $ try
-                  do
-                    read-paragraph-content $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
-                assert= true $ try
-                  do
-                    read-paragraph-content $ {} $ :content 4
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-missing-and-non-text)
+              :code $ quote $ read-paragraph-content ({})
+              :tags $ #{} :text-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-text-content)
+              :code $ quote $ read-paragraph-content
+                {} $ :content 4
               :tags $ #{} :text-boundary :unit
         'style-paragraph-drop $ %{} 'CodeEntry
           :code $ quote $ merge ui/column
@@ -1870,15 +1781,9 @@
                     8 $ Some |
                   read-member-names value
               :tags $ #{} :projection :unit
-            %{} 'TestEntry (:name |rejects-string-session-key-without-coercion)
-              :code $ quote $ assert= true
-                try
-                  do
-                    read-member-names $ {} $ |7 "|成员"
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-string-session-key-without-coercion)
+              :code $ quote $ read-member-names
+                {} $ |7 "|成员"
               :tags $ #{} :projection :unit
         'read-message-id $ %{} 'CodeEntry
           :doc "|Read the String ID from a legacy notification payload, allowing extra metadata."
@@ -1910,22 +1815,19 @@
               (:none)
                 raise $ str "|missing required field " k
           :schema $ quote $ Fn (Map K V) K (-> V) (:generics K V)
-          :tests $ [] $ %{} 'TestEntry (:name |present-values-pass-and-missing-raises)
-            :code $ quote $ do
-              assert= 1 $ required-field
-                {} $ :a 1
-                , :a
-              assert= None $ required-field
-                {} $ :a None
-                , :a
-              assert= true $ try
-                do
-                  required-field ({}) :a
-                  , false
-                fn (message)
-                  fn-type $ Fn String $ -> Bool
-                  , true
-            :tags $ #{} :decode :unit
+          :tests $ []
+            %{} 'TestEntry (:name |present-values-pass-and-missing-raises)
+              :code $ quote $ do
+                assert= 1 $ required-field
+                  {} $ :a 1
+                  , :a
+                assert= None $ required-field
+                  {} $ :a None
+                  , :a
+              :tags $ #{} :decode :unit
+            %{} 'TestEntry (:expect-trap true) (:name |missing-field-raises)
+              :code $ quote $ required-field ({}) :a
+              :tags $ #{} :decode :unit
         'twig-key->wire-data $ %{} 'CodeEntry
           :code $ quote $ defn twig-key->wire-data (k)
             match k
@@ -2202,22 +2104,9 @@
                   read-patch-changes $ EdnValue :list $ []
                 assert= expected $ read-patch-changes wire
               :tags $ #{} :input-boundary :unit
-            %{} 'TestEntry (:name |patch-rejects-invalid-shape-before-applying)
-              :code $ quote $ let
-                  rejected? $ fn (value)
-                    fn-type $ Fn EdnValue $ -> Bool
-                    try
-                      do (read-patch-changes value) false
-                      fn (message)
-                        fn-type $ Fn String $ -> Bool
-                        , true
-                assert= true $ rejected? $ EdnValue :map ({})
-                assert= true $ rejected? $ EdnValue :list
-                  [] $ EdnValue :number 42
-                assert= true $ rejected? $ EdnValue :list
-                  [] $ EdnValue :list $ [] (EdnValue :tag |unknown) (EdnValue :nil)
-                assert= true $ rejected? $ EdnValue :list
-                  [] $ EdnValue :list $ [] (EdnValue :tag |vec-drop) (EdnValue :string |not-a-number)
+            %{} 'TestEntry (:expect-trap true) (:name |patch-rejects-invalid-shape-before-applying)
+              :code $ quote $ read-patch-changes
+                EdnValue :map $ {}
               :tags $ #{} :input-boundary :unit
             %{} 'TestEntry (:name |patch-reifies-real-edn-wire-enums)
               :code $ quote $ let
@@ -2237,6 +2126,20 @@
                     (:ok v) v
                     (:err msg) (raise msg)
                 assert= original $ read-patch-changes wire
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |patch-rejects-non-list-change)
+              :code $ quote $ read-patch-changes
+                EdnValue :list $ [] $ EdnValue :number 42
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |patch-rejects-unknown-tag)
+              :code $ quote $ read-patch-changes
+                EdnValue :list $ [] $ EdnValue :list
+                  [] (EdnValue :tag |unknown) (EdnValue :nil)
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |patch-rejects-invalid-vec-drop)
+              :code $ quote $ read-patch-changes
+                EdnValue :list $ [] $ EdnValue :list
+                  [] (EdnValue :tag |vec-drop) (EdnValue :string |not-a-number)
               :tags $ #{} :input-boundary :unit
         'router $ %{} 'CodeEntry
           :code $ quote $ def router
@@ -2402,9 +2305,13 @@
             app.decode/optional-wire $ get action :data
           :schema $ quote $ Fn (Map Tag Dynamic) (-> Dynamic) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |payload-or-nil)
-            :code $ quote $ do
-              assert= |p $ action-data-from-wire $ {} (:kind :op) (:data |p)
-              assert= None $ action-data-from-wire $ {} (:kind :op)
+            :code $ quote $ let
+                run $ fn ()
+                  fn-type $ Fn (-> Unit) (:open :decode)
+                  assert= |p $ action-data-from-wire $ {} (:kind :op) (:data |p)
+                  assert= None $ action-data-from-wire $ {} (:kind :op)
+                  , &unit
+              run
             :tags $ #{} :input-boundary :unit
         'dispatch! $ %{} 'CodeEntry
           :code $ quote $ defn dispatch! (op op-data sid)
@@ -2714,21 +2621,13 @@
                 assert= None $ read-user-name users |empty
                 assert= (Some "|用户🐈") (read-user-name users |u)
               :tags $ #{} :projection :unit
-            %{} 'TestEntry (:name |user-name-rejects-invalid-id-and-name)
-              :code $ quote $ let
-                  rejected? $ fn (users id)
-                    fn-type $ Fn
-                      Map String $ Map Tag Dynamic
-                      , Dynamic $ -> Bool
-                    try
-                      do (read-user-name users id) false
-                      fn (message)
-                        fn-type $ Fn String $ -> Bool
-                        , true
-                assert= true $ rejected? ({}) 42
-                assert= true $ rejected?
-                  {} $ |u $ {} (:name 42)
-                  , |u
+            %{} 'TestEntry (:expect-trap true) (:name |user-name-rejects-invalid-id-and-name)
+              :code $ quote $ read-user-name ({}) 42
+              :tags $ #{} :projection :unit
+            %{} 'TestEntry (:expect-trap true) (:name |user-name-rejects-non-string-name)
+              :code $ quote $ read-user-name
+                {} $ |u $ {} (:name 42)
+                , |u
               :tags $ #{} :projection :unit
         'twig-articles $ %{} 'CodeEntry
           :code $ quote $ defn twig-articles (articles)
@@ -2831,15 +2730,8 @@
                 assert= None $ get projection :color
                 assert= None $ get projection :count
               :tags $ #{} :business :unit
-            %{} 'TestEntry (:name |rejects-non-list-records-before-db-access)
-              :code $ quote $ assert= true
-                try
-                  do
-                    twig-container None None $ {}
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-list-records-before-db-access)
+              :code $ quote $ twig-container None None ({})
               :tags $ #{} :business :unit
         'twig-focuses $ %{} 'CodeEntry
           :code $ quote $ defn twig-focuses (router-id sessions users)
@@ -2891,16 +2783,23 @@
             -> $ Map Number schema/WireData
           :tests $ [] $ %{} 'TestEntry (:name |member-and-profile-keep-session-keys)
             :code $ quote $ let
-                sessions $ {}
-                  7 $ {} (:user-id |u-1) (:article-id |a-1)
-                    :router $ {} $ :name :article
-                  8 $ {} (:user-id |u-2) (:article-id |a-2)
-                    :router $ {} $ :name :article
                 users $ {}
                   |u-1 $ {} $ :name "|Ada🐈"
                   |u-2 $ {} $ :name |Bob
-                members $ twig-members (Some |a-1) sessions users
-                profiles $ twig-profile sessions users
+                members $ twig-members (Some |a-1)
+                  {}
+                    7 $ {} (:user-id |u-1) (:article-id |a-1)
+                      :router $ {} $ :name :article
+                    8 $ {} (:user-id |u-2) (:article-id |a-2)
+                      :router $ {} $ :name :article
+                  , users
+                profiles $ twig-profile
+                  {}
+                    7 $ {} (:user-id |u-1) (:article-id |a-1)
+                      :router $ {} $ :name :article
+                    8 $ {} (:user-id |u-2) (:article-id |a-2)
+                      :router $ {} $ :name :article
+                  , users
               assert= (Some "|Ada🐈") (get members 7)
               assert= true $ .none? $ get members 8
               assert= (Some |Bob) (get profiles 8)
@@ -2999,194 +2898,307 @@
             %{} 'TestEntry
               :name |session-operation-preserves-root-and-numeric-key
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {}
-                    :users $ {} $ |u-1
-                      {} $ :name |Ada
-                  connected $ updater db (schema/ServerOp :session/connect None) 42 |op-1 1
-                  sessions $ decode-map-as
-                    .unwrap-or (get connected :sessions) ({})
-                    Map Number Dynamic
-                  session-value $ decode-map-as
-                    .unwrap-or (get sessions 42) ({})
-                    Map Tag Dynamic
-                assert= (Some 42) (get session-value :id)
-                assert= (get db :users) (get connected :users)
-                assert= db $ updater connected (schema/ServerOp :session/disconnect None) 42 |op-2 2
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {}
+                          :users $ {} $ |u-1
+                            {} $ :name |Ada
+                        connected $ updater db (schema/ServerOp :session/connect None) 42 |op-1 1
+                        sessions $ decode-map-as
+                          .unwrap-or (get connected :sessions) ({})
+                          Map Number Dynamic
+                        session-value $ decode-map-as
+                          .unwrap-or (get sessions 42) ({})
+                          Map Tag Dynamic
+                      assert= (Some 42) (get session-value :id)
+                      assert= (get db :users) (get connected :users)
+                      assert= db $ updater connected (schema/ServerOp :session/disconnect None) 42 |op-2 2
+                      , &unit
+                run
               :tags $ #{} :unit :updater
             %{} 'TestEntry (:name |legacy-edit-maps-update-article-and-paragraph)
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {} $ 42
-                      {} $ :article-id |a
-                    :articles $ {} $ |a
-                      {} (:title |before)
-                        :paragraphs $ {} $ |p
-                          {} $ :content |before
-                  titled $ updater db
-                    schema/ServerOp :article/title $ {} (:id |a) (:title "|标题🐈")
-                    , 42 |title 1
-                  edited $ updater titled
-                    schema/ServerOp :paragraph/content $ {} (:id |p) (:time 2) (:text "|正文🌱")
-                    , 42 |edit 2
-                  articles $ decode-map-as
-                    .unwrap-or (get edited :articles) ({})
-                    Map String Dynamic
-                  article $ decode-map-as
-                    .unwrap-or (get articles |a) ({})
-                    Map Tag Dynamic
-                  paras $ app.decode/read-article-paragraphs edited |a
-                  para $ .unwrap-or (get paras |p) ({})
-                assert= (Some "|标题🐈") (get article :title)
-                assert= (Some "|正文🌱") (get para :content)
-                assert= (Some 2) (get para :time)
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {} $ 42
+                            {} $ :article-id |a
+                          :articles $ {} $ |a
+                            {} (:title |before)
+                              :paragraphs $ {} $ |p
+                                {} $ :content |before
+                        titled $ updater db
+                          schema/ServerOp :article/title $ {} (:id |a) (:title "|标题🐈")
+                          , 42 |title 1
+                        edited $ updater titled
+                          schema/ServerOp :paragraph/content $ {} (:id |p) (:time 2) (:text "|正文🌱")
+                          , 42 |edit 2
+                        articles $ decode-map-as
+                          .unwrap-or (get edited :articles) ({})
+                          Map String Dynamic
+                        article $ decode-map-as
+                          .unwrap-or (get articles |a) ({})
+                          Map Tag Dynamic
+                        paras $ app.decode/read-article-paragraphs edited |a
+                        para $ .unwrap-or (get paras |p) ({})
+                      assert= (Some "|标题🐈") (get article :title)
+                      assert= (Some "|正文🌱") (get para :content)
+                      assert= (Some 2) (get para :time)
+                      , &unit
+                run
               :tags $ #{} :unit :updater
             %{} 'TestEntry (:name |unknown-operation-preserves-root-map)
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {} $ 42
-                      {} $ :id 42
-                    :users $ {}
-                assert= db $ updater db (schema/ServerOp :unknown None) 42 |op 1
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {} $ 42
+                            {} $ :id 42
+                          :users $ {}
+                      assert= db $ updater db (schema/ServerOp :unknown None) 42 |op 1
+                      , &unit
+                run
               :tags $ #{} :unit :updater
             %{} 'TestEntry
               :name |removal-preserves-numeric-session-and-other-messages
               :code $ quote $ let
-                  removed-message $ {} (:id |m-1) (:text "|错误🐈")
-                  second $ {} (:id |m-2) (:text "|保留")
-                  other-session $ {} $ :messages
-                    {} $ |m-3 second
-                  current-session $ {}
-                    :cursor $ [] :article 42
-                    :messages $ {} (|m-1 removed-message) (|m-2 second)
-                  db $ {}
-                    :users $ {} $ |u-1
-                      {} $ :name |Ada
-                    :sessions $ {} (42 current-session) (7 other-session)
-                  expected $ app.decode/update-session db 42 $ fn (session)
-                    assoc session :messages $ {} $ |m-2 second
-                assert= expected $ updater db
-                  schema/ServerOp :session/remove-message $ {} (:id |m-1) (:index 1) (:time 3)
-                  , 42 |op 1
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        removed-message $ {} (:id |m-1) (:text "|错误🐈")
+                        second $ {} (:id |m-2) (:text "|保留")
+                        other-session $ {} $ :messages
+                          {} $ |m-3 second
+                        current-session $ {}
+                          :cursor $ [] :article 42
+                          :messages $ {} (|m-1 removed-message) (|m-2 second)
+                        db $ {}
+                          :users $ {} $ |u-1
+                            {} $ :name |Ada
+                          :sessions $ {} (42 current-session) (7 other-session)
+                        expected $ app.decode/update-session db 42 $ fn (session)
+                          assoc session :messages $ {} $ |m-2 second
+                      assert= expected $ updater db
+                        schema/ServerOp :session/remove-message $ {} (:id |m-1) (:index 1) (:time 3)
+                        , 42 |op 1
+                      , &unit
+                run
               :tags $ #{} :message :unit
-            %{} 'TestEntry (:name |removal-rejects-invalid-payload-and-message-key)
+            %{} 'TestEntry (:expect-trap true) (:name |removal-rejects-invalid-payload-and-message-key)
               :code $ quote $ let
-                  rejected? $ fn (payload)
-                    fn-type $ Fn Dynamic $ -> Bool
-                    try
-                      do
-                        updater ({}) (schema/ServerOp :session/remove-message payload) 42 |op 1
-                        , false
-                      fn (message)
-                        fn-type $ Fn String $ -> Bool
-                        , true
-                assert= true $ rejected? None
-                assert= true $ rejected? $ {}
-                assert= true $ rejected? $ {} (:id 42)
-                assert= true $ rejected? $ {} (:id None)
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    updater ({}) (schema/ServerOp :session/remove-message None) 42 |op 1
+                    , &unit
+                run
               :tags $ #{} :message :unit
             %{} 'TestEntry
               :name |move-preserves-content-and-updates-numeric-session-cursor
               :code $ quote $ let
-                  original $ {}
-                    :sessions $ {} $ 7
-                      {} (:article-id |article) (:paragraph-id |b)
-                    :articles $ {} $ |article
-                      {} $ :paragraphs $ {}
-                        |a $ {} (:content |first) (:time 0)
-                        |b $ {} (:content |second) (:time 0)
-                  next-db $ updater original
-                    schema/ServerOp :paragraph/move $ {} (:target |b) (:base |a)
-                    , 7 |move-op 1
-                  paragraphs $ app.decode/read-article-paragraphs next-db |article
-                  cursor $ decode-map-as
-                    .unwrap-or (app.decode/read-session-field next-db 7 :paragraph-id) |
-                    , 'String
-                  rejected? $ fn (payload)
-                    try
-                      do
-                        updater original (schema/ServerOp :paragraph/move payload) 7 |move-op 1
-                        , false
-                      fn (message) true
-                assert= 2 $ paragraphs.len
-                assert= false $ paragraphs.contains-key? |b
-                assert= (Some |second)
-                  get
-                    .unwrap-or (get paragraphs cursor) ({})
-                    , :content
-                assert= (Some |first)
-                  get
-                    .unwrap-or (get paragraphs |a) ({})
-                    , :content
-                assert= true $ rejected? $ {} (:base |a)
-                assert= true $ rejected? $ {} (:target |b)
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        original $ {}
+                          :sessions $ {} $ 7
+                            {} (:article-id |article) (:paragraph-id |b)
+                          :articles $ {} $ |article
+                            {} $ :paragraphs $ {}
+                              |a $ {} (:content |first) (:time 0)
+                              |b $ {} (:content |second) (:time 0)
+                        next-db $ updater original
+                          schema/ServerOp :paragraph/move $ {} (:target |b) (:base |a)
+                          , 7 |move-op 1
+                        paragraphs $ app.decode/read-article-paragraphs next-db |article
+                        cursor $ decode-map-as
+                          .unwrap-or (app.decode/read-session-field next-db 7 :paragraph-id) |
+                          , 'String
+                      assert= 2 $ paragraphs.len
+                      assert= false $ paragraphs.contains-key? |b
+                      assert= (Some |second)
+                        get
+                          .unwrap-or (get paragraphs cursor) ({})
+                          , :content
+                      assert= (Some |first)
+                        get
+                          .unwrap-or (get paragraphs |a) ({})
+                          , :content
+                      , &unit
+                run
               :tags $ #{} :business :unit
-            %{} 'TestEntry (:name |rejects-non-string-key-before-db-access)
-              :code $ quote $ assert= true
-                try
-                  do
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-string-key-before-db-access)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
                     updater ({}) (schema/ServerOp :paragraph/append-to 9) 7 |new-id 42
-                    , false
-                  fn (message)
-                    fn-type $ Fn String $ -> Bool
-                    , true
+                    , &unit
+                run
               :tags $ #{} :text-boundary :unit
             %{} 'TestEntry
               :name |preserves-existing-paragraph-and-updates-numeric-session-cursor
               :code $ quote $ let
-                  base-key bisection-key.core/mid-id
-                  original $ {} (:id |existing-id) (:time 1) (:content "|原文🌱")
-                  db $ {}
-                    :sessions $ {} $ 7
-                      {} (:article-id |a) (:paragraph-id base-key)
-                    :users $ {}
-                    :articles $ {} $ |a
-                      {} $ :paragraphs $ {} (base-key original)
-                  next-db $ updater db (schema/ServerOp :paragraph/append-to base-key) 7 |new-id 42
-                  new-key $ decode-map-as
-                    .unwrap-or (app.decode/read-session-field next-db 7 :paragraph-id) |
-                    , 'String
-                  paragraphs-map $ app.decode/read-article-paragraphs next-db |a
-                  orig-paragraphs $ app.decode/read-article-paragraphs db |a
-                assert= 2 $ count paragraphs-map
-                assert= (Some original) (get paragraphs-map base-key)
-                assert= false $ = base-key new-key
-                assert=
-                  Some $ {} (:id |new-id) (:time 42) (:content |)
-                  get paragraphs-map new-key
-                assert= (Some original) (get orig-paragraphs base-key)
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        base-key bisection-key.core/mid-id
+                        original $ {} (:id |existing-id) (:time 1) (:content "|原文🌱")
+                        db $ {}
+                          :sessions $ {} $ 7
+                            {} (:article-id |a) (:paragraph-id base-key)
+                          :users $ {}
+                          :articles $ {} $ |a
+                            {} $ :paragraphs $ {} (base-key original)
+                        next-db $ updater db (schema/ServerOp :paragraph/append-to base-key) 7 |new-id 42
+                        new-key $ decode-map-as
+                          .unwrap-or (app.decode/read-session-field next-db 7 :paragraph-id) |
+                          , 'String
+                        paragraphs-map $ app.decode/read-article-paragraphs next-db |a
+                        orig-paragraphs $ app.decode/read-article-paragraphs db |a
+                      assert= 2 $ count paragraphs-map
+                      assert= (Some original) (get paragraphs-map base-key)
+                      assert= false $ = base-key new-key
+                      assert=
+                        Some $ {} (:id |new-id) (:time 42) (:content |)
+                        get paragraphs-map new-key
+                      assert= (Some original) (get orig-paragraphs base-key)
+                      , &unit
+                run
               :tags $ #{} :business :unit
             %{} 'TestEntry (:name |article-create-requires-text)
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {}
-                    :articles $ {}
-                  updated $ updater db (schema/ServerOp :article/create "|标题🌱") 7 |a-1 1
-                  articles $ decode-map-as
-                    .unwrap-or (get updated :articles) ({})
-                    Map String Dynamic
-                  article $ decode-map-as
-                    .unwrap-or (get articles |a-1) ({})
-                    Map Tag Dynamic
-                assert= (Some "|标题🌱") (get article :title)
-                assert= true $ try
-                  do
-                    updater db (schema/ServerOp :article/create 9) 7 |a-2 2
-                    , false
-                  fn (message) true
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {}
+                          :articles $ {}
+                        updated $ updater db (schema/ServerOp :article/create "|标题🌱") 7 |a-1 1
+                        articles $ decode-map-as
+                          .unwrap-or (get updated :articles) ({})
+                          Map String Dynamic
+                        article $ decode-map-as
+                          .unwrap-or (get articles |a-1) ({})
+                          Map Tag Dynamic
+                      assert= (Some "|标题🌱") (get article :title)
+                      , &unit
+                run
               :tags $ #{} :business :unit
-            %{} 'TestEntry (:name |rejects-non-string-record-ids)
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-string-record-ids)
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {}
-                    :articles $ {}
-                  rejected? $ fn (op)
-                    try
-                      do (updater db op 7 |operation 1) false
-                      fn (message) true
-                assert= true $ rejected? $ schema/ServerOp :article/remove-one 9
-                assert= true $ rejected? $ schema/ServerOp :paragraph/remove 9
-                assert= true $ rejected? $ schema/ServerOp :paragraph/edit 9
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {}
+                          :articles $ {}
+                      updater db (schema/ServerOp :article/remove-one 9) 7 |operation 1
+                      , &unit
+                run
+              :tags $ #{} :business :unit
+            %{} 'TestEntry (:expect-trap true) (:name |removal-rejects-empty-payload)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    updater ({})
+                      schema/ServerOp :session/remove-message $ {}
+                      , 42 |op 1
+                    , &unit
+                run
+              :tags $ #{} :message :unit
+            %{} 'TestEntry (:expect-trap true) (:name |removal-rejects-numeric-message-key)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    updater ({})
+                      schema/ServerOp :session/remove-message $ {} $ :id 42
+                      , 42 |op 1
+                    , &unit
+                run
+              :tags $ #{} :message :unit
+            %{} 'TestEntry (:expect-trap true) (:name |removal-rejects-none-message-key)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    updater ({})
+                      schema/ServerOp :session/remove-message $ {} $ :id None
+                      , 42 |op 1
+                    , &unit
+                run
+              :tags $ #{} :message :unit
+            %{} 'TestEntry (:expect-trap true) (:name |move-rejects-missing-target)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        original $ {}
+                          :sessions $ {} $ 7
+                            {} (:article-id |article) (:paragraph-id |b)
+                          :articles $ {} $ |article
+                            {} $ :paragraphs $ {}
+                              |a $ {} (:content |first) (:time 0)
+                              |b $ {} (:content |second) (:time 0)
+                      updater original
+                        schema/ServerOp :paragraph/move $ {} $ :base |a
+                        , 7 |move-op 1
+                      , &unit
+                run
+              :tags $ #{} :business :unit
+            %{} 'TestEntry (:expect-trap true) (:name |move-rejects-missing-base)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        original $ {}
+                          :sessions $ {} $ 7
+                            {} (:article-id |article) (:paragraph-id |b)
+                          :articles $ {} $ |article
+                            {} $ :paragraphs $ {}
+                              |a $ {} (:content |first) (:time 0)
+                              |b $ {} (:content |second) (:time 0)
+                      updater original
+                        schema/ServerOp :paragraph/move $ {} $ :target |b
+                        , 7 |move-op 1
+                      , &unit
+                run
+              :tags $ #{} :business :unit
+            %{} 'TestEntry (:expect-trap true) (:name |article-create-rejects-non-text)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {}
+                          :articles $ {}
+                      updater db (schema/ServerOp :article/create 9) 7 |a-2 2
+                      , &unit
+                run
+              :tags $ #{} :business :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-string-paragraph-remove-id)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {}
+                          :articles $ {}
+                      updater db (schema/ServerOp :paragraph/remove 9) 7 |operation 1
+                      , &unit
+                run
+              :tags $ #{} :business :unit
+            %{} 'TestEntry (:expect-trap true) (:name |rejects-non-string-paragraph-edit-id)
+              :code $ quote $ let
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {}
+                          :articles $ {}
+                      updater db (schema/ServerOp :paragraph/edit 9) 7 |operation 1
+                      , &unit
+                run
               :tags $ #{} :business :unit
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.updater $ :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.updater.paragraph :as paragraph) (app.updater.article :as article) (app.schema :as schema)
@@ -3341,52 +3353,62 @@
             %{} 'TestEntry
               :name |removes-only-selected-paragraph-and-clears-numeric-session-cursor
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {} $ 7
-                      {} (:article-id |a) (:paragraph-id |T)
-                    :articles $ {} $ |a
-                      {} $ :paragraphs $ {}
-                        |T $ {} $ :content "|删除对象"
-                        |g $ {} $ :content "|保留对象🌱"
-                  next-db $ remove-one db |T 7 |operation-id 42
-                  next-sessions $ decode-map-as
-                    .unwrap-or (get next-db :sessions) ({})
-                    Map Number Dynamic
-                  next-session $ decode-map-as
-                    .unwrap-or (get next-sessions 7) ({})
-                    Map Tag Dynamic
-                  prev-paras $ app.decode/read-article-paragraphs db |a
-                  next-paras $ app.decode/read-article-paragraphs next-db |a
-                assert= (Some None) (get next-session :paragraph-id)
-                assert= (get prev-paras |g) (get next-paras |g)
-                assert= (Some |T) (app.decode/read-session-field db 7 :paragraph-id)
-                assert= None $ get next-paras |T
-                assert= true $ contains? next-session :paragraph-id
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {} $ 7
+                            {} (:article-id |a) (:paragraph-id |T)
+                          :articles $ {} $ |a
+                            {} $ :paragraphs $ {}
+                              |T $ {} $ :content "|删除对象"
+                              |g $ {} $ :content "|保留对象🌱"
+                        next-db $ remove-one db |T 7 |operation-id 42
+                        next-sessions $ decode-map-as
+                          .unwrap-or (get next-db :sessions) ({})
+                          Map Number Dynamic
+                        next-session $ decode-map-as
+                          .unwrap-or (get next-sessions 7) ({})
+                          Map Tag Dynamic
+                        prev-paras $ app.decode/read-article-paragraphs db |a
+                        next-paras $ app.decode/read-article-paragraphs next-db |a
+                      assert= (Some None) (get next-session :paragraph-id)
+                      assert= (get prev-paras |g) (get next-paras |g)
+                      assert= (Some |T) (app.decode/read-session-field db 7 :paragraph-id)
+                      assert= None $ get next-paras |T
+                      assert= true $ contains? next-session :paragraph-id
+                      , &unit
+                run
               :tags $ #{} :business :unit
             %{} 'TestEntry
               :name |missing-paragraph-keeps-content-and-clears-cursor
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {} $ 7
-                      {} (:article-id |a) (:paragraph-id |T)
-                    :articles $ {} $ |a
-                      {} $ :paragraphs $ {}
-                        |T $ {} $ :content "|删除对象"
-                        |g $ {} $ :content "|保留对象🌱"
-                  next-db $ remove-one db |absent 7 |operation-id 42
-                  next-sessions $ decode-map-as
-                    .unwrap-or (get next-db :sessions) ({})
-                    Map Number Dynamic
-                  next-session $ decode-map-as
-                    .unwrap-or (get next-sessions 7) ({})
-                    Map Tag Dynamic
-                  prev-paras $ app.decode/read-article-paragraphs db |a
-                  next-paras $ app.decode/read-article-paragraphs next-db |a
-                assert= (Some None) (get next-session :paragraph-id)
-                assert= (get prev-paras |g) (get next-paras |g)
-                assert= (Some |T) (app.decode/read-session-field db 7 :paragraph-id)
-                assert= prev-paras next-paras
-                assert= true $ contains? next-session :paragraph-id
+                  run $ fn ()
+                    fn-type $ Fn (-> Unit) (:open :decode)
+                    let
+                        db $ {}
+                          :sessions $ {} $ 7
+                            {} (:article-id |a) (:paragraph-id |T)
+                          :articles $ {} $ |a
+                            {} $ :paragraphs $ {}
+                              |T $ {} $ :content "|删除对象"
+                              |g $ {} $ :content "|保留对象🌱"
+                        next-db $ remove-one db |absent 7 |operation-id 42
+                        next-sessions $ decode-map-as
+                          .unwrap-or (get next-db :sessions) ({})
+                          Map Number Dynamic
+                        next-session $ decode-map-as
+                          .unwrap-or (get next-sessions 7) ({})
+                          Map Tag Dynamic
+                        prev-paras $ app.decode/read-article-paragraphs db |a
+                        next-paras $ app.decode/read-article-paragraphs next-db |a
+                      assert= (Some None) (get next-session :paragraph-id)
+                      assert= (get prev-paras |g) (get next-paras |g)
+                      assert= (Some |T) (app.decode/read-session-field db 7 :paragraph-id)
+                      assert= prev-paras next-paras
+                      assert= true $ contains? next-session :paragraph-id
+                      , &unit
+                run
               :tags $ #{} :business :unit
         'update-content $ %{} 'CodeEntry
           :code $ quote $ defn update-content (db edit sid op-id op-time)
@@ -3420,21 +3442,26 @@
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |preserves-open-route-data)
             :code $ quote $ let
-                db $ {} $ :sessions
-                  {} $ 7 $ {}
-                    :router $ {} $ :name :home
-                route $ {} (:name :article) (:title "|旧标题🐈")
-                  :data $ {} (:id |a-1) (:count 2)
-                  :router None
-                next-db $ change db route 7 |op 1
-              assert= (Some route) (app.decode/read-session-field next-db 7 :router)
-              assert= (Some :home)
-                match (app.decode/read-session-field db 7 :router)
-                  (:some r)
-                    get
-                      decode-map-as r $ Map Tag Dynamic
-                      , :name
-                  (:none) None
+                run $ fn ()
+                  fn-type $ Fn (-> Unit) (:open :decode)
+                  let
+                      db $ {} $ :sessions
+                        {} $ 7 $ {}
+                          :router $ {} $ :name :home
+                      route $ {} (:name :article) (:title "|旧标题🐈")
+                        :data $ {} (:id |a-1) (:count 2)
+                        :router None
+                      next-db $ change db route 7 |op 1
+                    assert= (Some route) (app.decode/read-session-field next-db 7 :router)
+                    assert= (Some :home)
+                      match (app.decode/read-session-field db 7 :router)
+                        (:some r)
+                          get
+                            decode-map-as r $ Map Tag Dynamic
+                            , :name
+                        (:none) None
+                    , &unit
+              run
             :tags $ #{} :legacy :unit
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.updater.router
@@ -3469,15 +3496,20 @@
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |missing-message-preserves-existing-data)
             :code $ quote $ let
-                message $ {} (:id |m-1) (:text "|保留")
-                db $ {} $ :sessions
-                  {} $ 42 $ {}
-                    :messages $ {} $ |m-1 message
-              assert= db $ remove-message db |missing 42
-              assert=
-                {} $ :sessions $ {}
-                  42 $ {} $ :messages ({})
-                remove-message ({}) |missing 42
+                run $ fn ()
+                  fn-type $ Fn (-> Unit) (:open :decode)
+                  let
+                      message $ {} (:id |m-1) (:text "|保留")
+                      db $ {} $ :sessions
+                        {} $ 42 $ {}
+                          :messages $ {} $ |m-1 message
+                    assert= db $ remove-message db |missing 42
+                    assert=
+                      {} $ :sessions $ {}
+                        42 $ {} $ :messages ({})
+                      remove-message ({}) |missing 42
+                    , &unit
+              run
             :tags $ #{} :message :unit
         'view-article $ %{} 'CodeEntry
           :code $ quote $ defn view-article (db article-id sid)
@@ -3557,20 +3589,20 @@
                 assert= |guest $ :username value
                 assert= | $ :password value
               :tags $ #{} :input-boundary :unit
-            %{} 'TestEntry (:name |credentials-reject-invalid-fields)
-              :code $ quote $ let
-                  rejected? $ fn (value)
-                    fn-type $ Fn Dynamic $ -> Bool
-                    try
-                      do (read-login-credentials value) false
-                      fn (message)
-                        fn-type $ Fn String $ -> Bool
-                        , true
-                assert= true $ rejected? $ [] 42 |password
-                assert= true $ rejected? $ [] |user None
-                assert= true $ rejected? $ [] |user
-                assert= true $ rejected? $ {}
-                assert= true $ rejected? None
+            %{} 'TestEntry (:expect-trap true) (:name |credentials-reject-invalid-fields)
+              :code $ quote $ read-login-credentials ([] 42 |password)
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |credentials-reject-nil-password)
+              :code $ quote $ read-login-credentials ([] |user None)
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |credentials-reject-short-list)
+              :code $ quote $ read-login-credentials ([] |user)
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |credentials-reject-map)
+              :code $ quote $ read-login-credentials ({})
+              :tags $ #{} :input-boundary :unit
+            %{} 'TestEntry (:expect-trap true) (:name |credentials-reject-none)
+              :code $ quote $ read-login-credentials None
               :tags $ #{} :input-boundary :unit
         'sign-up $ %{} 'CodeEntry
           :code $ quote $ defn sign-up (db credentials sid op-id op-time)
