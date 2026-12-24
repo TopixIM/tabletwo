@@ -3,7 +3,7 @@
 两人实时协作编辑 Markdown 表格的应用，基于 Calcium Workflow。
 
 - 应用页面：http://repo.topix.im/tabletwo/
-- 源码浏览：[Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/tabletwo)
+- 源码浏览：<a href="https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/tabletwo" target="_blank" rel="noopener noreferrer">Calcit Viewer</a>
 - 框架：https://github.com/Cumulo/calcium-workflow
 
 ## 开发与构建
