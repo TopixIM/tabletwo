@@ -25,7 +25,7 @@
     "feather-icons": "^4.29.0",
     "highlight.js": "^11.7.0",
     "url-parse": "^1.5.10",
-    "vite": "^8.2.4"
+    "vite": "^8.2.6"
   },
   "dependencies": {
     "escape-html": "^1.0.3",
