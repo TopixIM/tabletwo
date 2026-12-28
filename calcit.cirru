@@ -166,7 +166,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry
           :code $ quote $ def mount-target
-            (query-selector |.app) .unwrap
+            match (query-selector |.app)
+              (:some el) el
+              (:none) (raise "|Mount target .app not found")
           :schema $ quote respo.dom/DomElement
         'on-server-data $ %{} 'CodeEntry
           :code $ quote $ defn on-server-data (data)
@@ -205,17 +207,13 @@
           :code $ quote $ defn reload! ()
             let
                 show-hud! $ js-cast hud! $ Fn String String (-> Unit) (:features :js-ffi)
-                hide-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
+                hide-hud! $ js-cast hud! $ Fn String (-> Unit) (:features :js-ffi)
               if
                 or
                   .some? $ js-nullish->option client-errors
                   .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do
-                  hide-hud! |inactive $ assert-type nil $ JsNullish String
-                  clear-cache!
-                  render-app!
-                  println "|Code updated."
+                do (hide-hud! |inactive) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'render-app! $ %{} 'CodeEntry
@@ -376,7 +374,7 @@
                   -> articles keys .to-list (sort &compare)
                     map $ fn (key)
                       let
-                          article $ .unwrap $ get articles key
+                          article $ .unwrap-or (get articles key) ({})
                         [] key $ comp-article
                           >> states $ decode-map-as (required-field article :id) 'String
                           , article focuses
@@ -873,9 +871,11 @@
                     :features :js-ffi
                   let
                       event $ js-ffi.browser/drag-event-host $ :event e
-                      data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                        js-nullish->option $ .-data-transfer event
-                    .set-data! data-transfer |text $ str sort-id
+                    match
+                      js-nullish->option $ .-data-transfer event
+                      (:none) &unit
+                      (:some dt)
+                        .set-data! (js-ffi.browser/data-transfer-host dt) |text $ str sort-id
                   , &unit
               span
                 {}
@@ -897,7 +897,7 @@
             let
                 states-map $ decode-map-as states $ Map Tag app.schema/WireData
                 cursor $ decode-map-as
-                  .unwrap $ get states-map :cursor
+                  .unwrap-or (get states-map :cursor) ([])
                   List respo.schema/CoordKey
                 paragraph-key sort-id
               fn (event dispatch!) (dispatch-editor-close! cursor paragraph-key dispatch!)
@@ -1233,13 +1233,17 @@
                       :features :io :js-ffi :state
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
-                        data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                          js-nullish->option $ .-data-transfer event
-                        data $ data-transfer .get-data |text
-                      event .stop-propagation!
-                      if (not= sort-id data)
-                        d! $ app.schema/Op :paragraph/move $ {} (:target data)
-                          :base $ decode-map-as sort-id String
+                      match
+                        js-nullish->option $ .-data-transfer event
+                        (:none) &unit
+                        (:some dt)
+                          let
+                              data-transfer $ js-ffi.browser/data-transfer-host dt
+                              data $ data-transfer .get-data |text
+                            event .stop-propagation!
+                            if (not= sort-id data)
+                              d! $ app.schema/Op :paragraph/move $ {} (:target data)
+                                :base $ decode-map-as sort-id String
                     , &unit
                   :on-dragover $ fn (e d!)
                     fn-type $ Fn respo.schema/RespoEvent
@@ -1282,9 +1286,11 @@
                         :features :js-ffi
                       let
                           event $ js-ffi.browser/drag-event-host $ :event e
-                          data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                            js-nullish->option $ .-data-transfer event
-                        .set-data! data-transfer |text $ str sort-id
+                        match
+                          js-nullish->option $ .-data-transfer event
+                          (:none) &unit
+                          (:some dt)
+                            .set-data! (js-ffi.browser/data-transfer-host dt) |text $ str sort-id
                       , &unit
                   comp-info-list focus-list
                   div
@@ -1408,13 +1414,15 @@
                     fn-type $ Fn respo.schema/RespoEvent
                       Fn *dispatch-op (-> Unit) (:features :io :state)
                       -> Unit
-                    let
-                        child $ .unwrap $ window-open |
-                        content $ article-text article-map
-                        esc $ js-cast escape-html $ Fn String (-> String) (:features :js-ffi)
-                        html $ str |<pre> (esc content) |</pre>
-                        document $ js-cast (child :document) 'app.ffi.popup/DocumentWriterHost
-                      document .write! html
+                    match (window-open |)
+                      (:none) &unit
+                      (:some child)
+                        let
+                            content $ article-text article-map
+                            esc $ js-cast escape-html $ Fn String (-> String) (:features :js-ffi)
+                            html $ str |<pre> (esc content) |</pre>
+                            document $ js-cast (child :document) 'app.ffi.popup/DocumentWriterHost
+                          document .write! html
                     , &unit
                 <> |Text
           :schema $ quote $ Fn app.schema/WireData (-> respo.schema/Component) (:features :io :js-ffi :state)
@@ -1613,7 +1621,7 @@
                     assoc acc
                       edn->dynamic $ :key pair
                       edn->dynamic $ :value pair
-          :schema $ quote $ Fn EdnValue (-> Dynamic) (:open :decode)
+          :schema $ quote $ Fn EdnValue (-> app.schema/WireData) (:open :decode)
         'field-is? $ %{} 'CodeEntry
           :doc "|True when the map holds the key with a value equal to expected; a missing key is never equal."
           :code $ quote $ defn field-is? (m k expected)
@@ -1701,7 +1709,7 @@
             match value
               (:some item) item
               (:none) None
-          :schema $ quote $ Fn (Option T) (-> Dynamic) (:generics T) (:open :decode)
+          :schema $ quote $ Fn (Option app.schema/WireData) (-> app.schema/WireData)
         'optional-wire-field $ %{} 'CodeEntry
           :code $ quote $ defn optional-wire-field (m k)
             match (get m k)
@@ -1718,11 +1726,11 @@
               (:ok v)
                 match v
                   (:map _)
-                    Result :ok $ decode-map-as (edn->dynamic v) (Map Tag Dynamic)
+                    Result :ok $ decode-map-as (edn->dynamic v) (Map Tag app.schema/WireData)
                   _ $ Result :err "|Expected Cirru EDN map"
               (:err msg) (Result :err msg)
           :schema $ quote $ Fn String
-            -> $ Result (Map Tag Dynamic) String
+            -> $ Result (Map Tag app.schema/WireData) String
             :open :decode
         'present? $ %{} 'CodeEntry
           :doc "|True when an Option holds a non-nil value, for Options produced by get/update-in over untyped maps."
@@ -1745,17 +1753,17 @@
               (:some articles-raw)
                 match
                   get
-                    decode-map-as articles-raw $ Map String Dynamic
+                    decode-map-as articles-raw $ Map String app.schema/WireData
                     , article-id
                   (:none) ({})
                   (:some article-raw)
                     let
-                        article $ decode-map-as article-raw $ Map Tag Dynamic
+                        article $ decode-map-as article-raw $ Map Tag app.schema/WireData
                       decode-map-as
                         .unwrap-or (get article :paragraphs) ({})
-                        Map String $ Map Tag Dynamic
-          :schema $ quote $ Fn (Map Tag Dynamic) String
-            -> $ Map String $ Map Tag Dynamic
+                        Map String $ Map Tag app.schema/WireData
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) String
+            -> $ Map String $ Map Tag app.schema/WireData
             :open :decode
         'read-member-names $ %{} 'CodeEntry
           :doc "|Decode names on the existing wire into optional strings without changing session keys."
@@ -1800,15 +1808,15 @@
               (:some sessions-raw)
                 match
                   get
-                    decode-map-as sessions-raw $ Map Number Dynamic
+                    decode-map-as sessions-raw $ Map Number app.schema/WireData
                     , sid
                   (:none) None
                   (:some session-raw)
                     optional-field
-                      decode-map-as session-raw $ Map Tag Dynamic
+                      decode-map-as session-raw $ Map Tag app.schema/WireData
                       , k
-          :schema $ quote $ Fn (Map Tag Dynamic) Number Tag
-            -> $ Option Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) Number Tag
+            -> $ Option app.schema/WireData
             :open :decode
         'required-field $ %{} 'CodeEntry
           :doc "|Read a field the producer always sends. A missing key raises with the field name; a present value, even nil, is returned for the caller to decode."
@@ -1887,15 +1895,15 @@
             let
                 articles $ decode-map-as
                   .unwrap-or (get db :articles) ({})
-                  Map String Dynamic
+                  Map String app.schema/WireData
                 article $ decode-map-as
                   .unwrap-or (get articles article-id) ({})
-                  Map Tag Dynamic
+                  Map Tag app.schema/WireData
               assoc db :articles $ assoc articles article-id $ f article
-          :schema $ quote $ Fn (Map Tag Dynamic) String
-            Fn (Map Tag Dynamic)
-              -> $ Map Tag Dynamic
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) String
+            Fn (Map Tag app.schema/WireData)
+              -> $ Map Tag app.schema/WireData
+            -> $ Map Tag app.schema/WireData
             :open :decode
         'update-article-paragraphs $ %{} 'CodeEntry
           :code $ quote $ defn update-article-paragraphs (db article-id f)
@@ -1903,27 +1911,27 @@
               let
                   paragraphs $ decode-map-as
                     .unwrap-or (get article :paragraphs) ({})
-                    Map String Dynamic
+                    Map String app.schema/WireData
                 assoc article :paragraphs $ f paragraphs
-          :schema $ quote $ Fn (Map Tag Dynamic) String
-            Fn (Map String Dynamic)
-              -> $ Map String Dynamic
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) String
+            Fn (Map String app.schema/WireData)
+              -> $ Map String app.schema/WireData
+            -> $ Map Tag app.schema/WireData
             :open :decode
         'update-session $ %{} 'CodeEntry
           :code $ quote $ defn update-session (db sid f)
             let
                 sessions $ decode-map-as
                   .unwrap-or (get db :sessions) ({})
-                  Map Number Dynamic
+                  Map Number app.schema/WireData
                 session $ decode-map-as
                   .unwrap-or (get sessions sid) ({})
-                  Map Tag Dynamic
+                  Map Tag app.schema/WireData
               assoc db :sessions $ assoc sessions sid $ f session
-          :schema $ quote $ Fn (Map Tag Dynamic) Number
-            Fn (Map Tag Dynamic)
-              -> $ Map Tag Dynamic
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) Number
+            Fn (Map Tag app.schema/WireData)
+              -> $ Map Tag app.schema/WireData
+            -> $ Map Tag app.schema/WireData
             :open :decode
       :ns $ %{} 'NsEntry
         :doc "|Field readers for untyped EDN maps crossing the client/server boundary."
@@ -2290,23 +2298,21 @@
           :schema $ quote $ Ref (Map Number edn-diff/TwigVal)
         '*initial-db $ %{} 'CodeEntry
           :code $ quote $ defref *initial-db schema/database
-          :schema $ quote $ Ref (Map Tag Dynamic) (:open :decode)
+          :schema $ quote $ Ref (Map Tag schema/WireData)
         '*reader-reel $ %{} 'CodeEntry
           :code $ quote $ defref *reader-reel @*reel
           :schema $ quote $ Ref
-            ReelState $ Map Tag Dynamic
-            :open :decode
+            ReelState $ Map Tag schema/WireData
         '*reel $ %{} 'CodeEntry
           :code $ quote $ defref *reel
             ReelState :base @*initial-db :db @*initial-db :records ([]) :merged? false
           :schema $ quote $ Ref
-            ReelState $ Map Tag Dynamic
-            :open :decode
+            ReelState $ Map Tag schema/WireData
         'action-data-from-wire $ %{} 'CodeEntry
           :doc "|Wire decoder for the op payload sent by app.client/encode-op-payload. Updaters take nil op-data for payload-less ops such as :user/log-out, so a missing :data key decodes to nil as well."
           :code $ quote $ defn action-data-from-wire (action)
             app.decode/optional-wire $ get action :data
-          :schema $ quote $ Fn (Map Tag Dynamic) (-> Dynamic) (:open :decode)
+          :schema $ quote $ Fn (Map Tag schema/WireData) (-> schema/WireData) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |payload-or-nil)
             :code $ quote $ let
                 run $ fn ()
@@ -2325,7 +2331,7 @@
               if (= op :effect/persist) (persist-db!)
                 reset! *reel $ reel-reducer @*reel updater (schema/make-server-op op op-data) sid op-id op-time config/dev?
               , &unit
-          :schema $ quote $ Fn Tag Dynamic Number (-> Unit) (:features :io :state) (:open :decode)
+          :schema $ quote $ Fn Tag schema/WireData Number (-> Unit) (:features :io :state) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |unit-result-preserves-state-transition)
             :code $ quote $ let
                 reel-before @*reel
@@ -2396,7 +2402,7 @@
           :code $ quote $ defn reload! () (println "|Code updated..")
             if (not config/dev?) (raise "|reloading only happens in dev mode")
             reset! *reel $ refresh-reel @*reel
-              assert-type @*initial-db $ Map Tag Dynamic
+              assert-type @*initial-db $ Map Tag schema/WireData
               , replay-updater
             sync-clients! @*reader-reel
           :schema $ quote $ Fn (-> Unit) (:features :io :state) (:open :decode)
@@ -2467,8 +2473,8 @@
                         raise "|replay operation list too short"
                   _ $ raise "|replay operation must be EdnValue :list"
               updater db decoded-op sid op-id op-time
-          :schema $ quote $ Fn (Map Tag Dynamic) EdnValue EdnValue EdnValue EdnValue
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) EdnValue EdnValue EdnValue EdnValue
+            -> $ Map Tag schema/WireData
             :features :io
             :open :decode
         'run-server! $ %{} 'CodeEntry
@@ -2508,7 +2514,7 @@
                   session $ match (get db :sessions)
                     (:some sessions-raw)
                       get
-                        decode-map-as sessions-raw $ Map Number Dynamic
+                        decode-map-as sessions-raw $ Map Number app.schema/WireData
                         , sid
                     (:none) None
                   new-store $ project-store-view db session records
@@ -2526,7 +2532,7 @@
               , &unit
             , &unit
           :schema $ quote $ Fn
-            ReelState $ Map Tag Dynamic
+            ReelState $ Map Tag schema/WireData
             -> Unit
             :features :io :state
             :open :decode
@@ -2851,7 +2857,7 @@
                 (:session/disconnect _) (session/disconnect db sid)
                 (:session/remove-message op-data)
                   session/remove-message db
-                    app.decode/read-message-id $ decode-map-as op-data $ Map Tag Dynamic
+                    app.decode/read-message-id $ decode-map-as op-data $ Map Tag app.schema/WireData
                     , sid
                 (:user/log-in op-data)
                   user/log-in db (user/read-login-credentials op-data) sid op-id op-time
@@ -2860,13 +2866,14 @@
                 (:user/log-out _) (user/log-out db sid)
                 (:session/view-article op-data)
                   session/view-article db (decode-map-as op-data 'String) sid
-                (:router/change op-data) (router/change db op-data sid op-id op-time)
+                (:router/change op-data)
+                  router/change db (decode-map-as op-data app.schema/WireData) sid op-id op-time
                 (:paragraph/prepend _) (paragraph/para-prepend db sid op-id op-time)
                 (:paragraph/append-to op-data)
                   paragraph/append-to db (decode-map-as op-data 'String) sid op-id op-time
                 (:paragraph/content op-data)
                   let
-                      fields $ decode-map-as op-data $ Map Tag Dynamic
+                      fields $ decode-map-as op-data $ Map Tag app.schema/WireData
                       id $ decode-map-as (app.decode/required-field fields :id) 'String
                       time $ decode-map-as (app.decode/required-field fields :time) 'Number
                       text $ decode-map-as (app.decode/required-field fields :text) 'String
@@ -2885,15 +2892,15 @@
                   article/remove-one db (decode-map-as op-data 'String) sid op-id op-time
                 (:article/title op-data)
                   let
-                      fields $ decode-map-as op-data $ Map Tag Dynamic
+                      fields $ decode-map-as op-data $ Map Tag app.schema/WireData
                       id $ decode-map-as (app.decode/required-field fields :id) 'String
                       title $ decode-map-as (app.decode/required-field fields :title) 'String
                       edit $ schema/ArticleTitle :id id :title title
                     article/change-title db edit sid op-id op-time
                 _ $ do (println "|Unknown op:" op) db
-              Map Tag Dynamic
-          :schema $ quote $ Fn (Map Tag Dynamic) Operation Number String Number
-            -> $ Map Tag Dynamic
+              Map Tag app.schema/WireData
+          :schema $ quote $ Fn (Map Tag schema/WireData) Operation Number String Number
+            -> $ Map Tag schema/WireData
             :generics Operation
             :features :io
             :open :decode
@@ -3212,24 +3219,24 @@
             app.decode/update-article db (:id edit)
               fn (article)
                 assoc article :title $ :title edit
-          :schema $ quote $ Fn (Map Tag Dynamic) schema/ArticleTitle Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) schema/ArticleTitle Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'create $ %{} 'CodeEntry
           :code $ quote $ defn create (db op-data sid op-id op-time)
             app.decode/update-article db op-id $ fn (_article)
-              merge schema/article $ {} (:id op-id) (:title op-data)
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
-            -> $ Map Tag Dynamic
+              -> schema/article (assoc :id op-id) (assoc :title op-data)
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'remove-one $ %{} 'CodeEntry
           :code $ quote $ defn remove-one (db op-data sid op-id op-time)
             update db :articles $ fn (articles)
               dissoc
-                decode-map-as articles $ Map String Dynamic
+                decode-map-as articles $ Map String app.schema/WireData
                 , op-data
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.updater.article $ :require (app.schema :as schema)
@@ -3249,10 +3256,10 @@
                     new-key $ bisection-util/key-after paragraphs base-key
                   -> db
                     app.decode/update-article-paragraphs article-id $ fn (paras)
-                      assoc paras new-key $ merge schema/paragraph $ {} (:id op-id) (:time op-time)
+                      assoc paras new-key $ -> schema/paragraph (assoc :id op-id) (assoc :time op-time)
                     app.decode/update-session sid $ fn (session) (assoc session :paragraph-id new-key)
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'edit $ %{} 'CodeEntry
           :code $ quote $ defn edit (db op-data sid op-id op-time)
@@ -3269,17 +3276,17 @@
                         let
                             para $ decode-map-as
                               .unwrap-or (get paras paragraph-id) ({})
-                              Map Tag Dynamic
+                              Map Tag app.schema/WireData
                           assoc paras paragraph-id $ assoc para :time op-time
                       app.decode/update-session sid $ fn (session) (assoc session :paragraph-id paragraph-id)
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'finish-editing $ %{} 'CodeEntry
           :code $ quote $ defn finish-editing (db sid)
             app.decode/update-session db sid $ fn (session) (assoc session :paragraph-id None)
-          :schema $ quote $ Fn (Map Tag Dynamic) Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'move $ %{} 'CodeEntry
           :code $ quote $ defn move (db move-keys sid)
@@ -3307,8 +3314,8 @@
                               let
                                   old-key $ get session :paragraph-id
                                 if (present? old-key) (assoc session :paragraph-id new-key) (assoc session :paragraph-id None)
-          :schema $ quote $ Fn (Map Tag Dynamic) MoveKeys Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) MoveKeys Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'para-prepend $ %{} 'CodeEntry
           :code $ quote $ defn para-prepend (db sid op-id op-time)
@@ -3321,10 +3328,10 @@
                     new-key $ bisection-util/key-prepend paragraphs
                   -> db
                     app.decode/update-article-paragraphs article-id $ fn (paras)
-                      assoc paras new-key $ merge schema/paragraph $ {} (:id op-id) (:time op-time)
+                      assoc paras new-key $ -> schema/paragraph (assoc :id op-id) (assoc :time op-time)
                     app.decode/update-session sid $ fn (session) (assoc session :paragraph-id new-key)
-          :schema $ quote $ Fn (Map Tag Dynamic) Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'read-move-keys $ %{} 'CodeEntry
           :code $ quote $ defn read-move-keys (raw)
@@ -3349,8 +3356,8 @@
                   -> db
                     app.decode/update-article-paragraphs article-id $ fn (paras) (dissoc paras op-data)
                     app.decode/update-session sid $ fn (session) (assoc session :paragraph-id None)
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
           :tests $ []
             %{} 'TestEntry
@@ -3425,12 +3432,12 @@
                     let
                         para $ decode-map-as
                           .unwrap-or (get paras para-id) ({})
-                          Map Tag Dynamic
+                          Map Tag app.schema/WireData
                       assoc paras para-id $ -> para
                         assoc :time $ :time edit
                         assoc :content $ :text edit
-          :schema $ quote $ Fn (Map Tag Dynamic) schema/ParagraphContent Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) schema/ParagraphContent Number String Number
+            -> $ Map Tag schema/WireData
             :open :decode
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.updater.paragraph $ :require (bisection-key.util :as bisection-util) (app.schema :as schema)
@@ -3440,8 +3447,8 @@
         %{} 'CodeEntry
           :code $ quote $ defn change (db op-data session-id op-id op-time)
             app.decode/update-session db session-id $ fn (session) (assoc session :router op-data)
-          :schema $ quote $ Fn (Map Tag Dynamic) Dynamic Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) app.schema/WireData Number String Number
+            -> $ Map Tag app.schema/WireData
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |preserves-open-route-data)
             :code $ quote $ let
@@ -3474,17 +3481,17 @@
           :code $ quote $ defn connect (db session-id)
             app.decode/update-session db session-id $ fn (_session)
               merge schema/session $ {} $ :id session-id
-          :schema $ quote $ Fn (Map Tag Dynamic) Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'disconnect $ %{} 'CodeEntry
           :code $ quote $ defn disconnect (db session-id)
             update db :sessions $ fn (sessions)
               dissoc
-                decode-map-as sessions $ Map Number Dynamic
+                decode-map-as sessions $ Map Number app.schema/WireData
                 , session-id
-          :schema $ quote $ Fn (Map Tag Dynamic) Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) Number
+            -> $ Map Tag schema/WireData
             :open :decode
         'remove-message $ %{} 'CodeEntry
           :code $ quote $ defn remove-message (db message-id sid)
@@ -3492,10 +3499,10 @@
               let
                   messages $ decode-map-as
                     .unwrap-or (get session :messages) ({})
-                    Map String Dynamic
+                    Map String app.schema/WireData
                 assoc session :messages $ dissoc messages message-id
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number
+            -> $ Map Tag schema/WireData
             :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |missing-message-preserves-existing-data)
             :code $ quote $ let
@@ -3519,8 +3526,8 @@
             app.decode/update-session db sid $ fn (session)
               -> session (assoc :article-id article-id) (assoc :paragraph-id None)
                 assoc :router $ {} $ :name :article
-          :schema $ quote $ Fn (Map Tag Dynamic) String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag schema/WireData) String Number
+            -> $ Map Tag schema/WireData
             :open :decode
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.updater.session $ :require (app.schema :as schema)
@@ -3532,47 +3539,49 @@
         'log-in $ %{} 'CodeEntry
           :code $ quote $ defn log-in (db credentials sid op-id op-time)
             let
-                db-map $ decode-map-as db $ Map Tag Dynamic
+                db-map $ decode-map-as db $ Map Tag app.schema/WireData
                 username $ :username credentials
                 password $ :password credentials
                 users $ decode-map-as
                   .unwrap-or (get db-map :users) ({})
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag app.schema/WireData
                 maybe-user $ -> users (distinct-values) (.to-list)
                   find $ fn (user)
                     field-is?
-                      decode-map-as user $ Map Tag Dynamic
+                      decode-map-as user $ Map Tag app.schema/WireData
                       , :name username
               app.decode/update-session db-map sid $ fn (session-map)
-                if (maybe-user .some?)
-                  let
-                      user-map $ decode-map-as (.unwrap maybe-user) (Map Tag Dynamic)
-                    if
-                      field-is? user-map :password $ md5 password
-                      assoc session-map :user-id $ required-field user-map :id
-                      update session-map :messages $ fn (messages)
-                        assoc
-                          decode-map-as messages $ Map String Dynamic
-                          , op-id $ {} (:id op-id)
-                            :text $ str "|Wrong password for " username
-                  update session-map :messages $ fn (messages)
-                    assoc
-                      decode-map-as messages $ Map String Dynamic
-                      , op-id $ {} (:id op-id)
-                        :text $ str "|No user named: " username
-          :schema $ quote $ Fn (Map Tag Dynamic) LoginCredentials Number String Number
-            -> $ Map Tag Dynamic
+                match maybe-user
+                  (:some found-user)
+                    let
+                        user-map $ decode-map-as found-user $ Map Tag app.schema/WireData
+                      if
+                        field-is? user-map :password $ md5 password
+                        assoc session-map :user-id $ required-field user-map :id
+                        update session-map :messages $ fn (messages)
+                          assoc
+                            decode-map-as messages $ Map String app.schema/WireData
+                            , op-id $ {} (:id op-id)
+                              :text $ str "|Wrong password for " username
+                  (:none)
+                    update session-map :messages $ fn (messages)
+                      assoc
+                        decode-map-as messages $ Map String app.schema/WireData
+                        , op-id $ {} (:id op-id)
+                          :text $ str "|No user named: " username
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) LoginCredentials Number String Number
+            -> $ Map Tag app.schema/WireData
             :open :decode
         'log-out $ %{} 'CodeEntry
           :code $ quote $ defn log-out (db session-id)
             app.decode/update-session db session-id $ fn (session) (assoc session :user-id None)
-          :schema $ quote $ Fn (Map Tag Dynamic) Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) Number
+            -> $ Map Tag app.schema/WireData
             :open :decode
         'read-login-credentials $ %{} 'CodeEntry
           :code $ quote $ defn read-login-credentials (value)
             let
-                fields $ decode-map-as value $ List Dynamic
+                fields $ decode-map-as value $ List app.schema/WireData
                 username $ decode-map-as (&list:nth fields 0) 'String
                 password $ decode-map-as (&list:nth fields 1) 'String
               LoginCredentials :username username :password password
@@ -3610,34 +3619,36 @@
         'sign-up $ %{} 'CodeEntry
           :code $ quote $ defn sign-up (db credentials sid op-id op-time)
             let
-                db-map $ decode-map-as db $ Map Tag Dynamic
+                db-map $ decode-map-as db $ Map Tag app.schema/WireData
                 username $ :username credentials
                 password $ :password credentials
                 users $ decode-map-as
                   .unwrap-or (get db-map :users) ({})
-                  Map String $ Map Tag Dynamic
+                  Map String $ Map Tag app.schema/WireData
                 maybe-user $ find
                   .to-list $ distinct-values users
                   fn (user)
                     field-is?
-                      decode-map-as user $ Map Tag Dynamic
+                      decode-map-as user $ Map Tag app.schema/WireData
                       , :name username
               if (maybe-user .some?)
                 app.decode/update-session db-map sid $ fn (session)
                   let
                       messages $ decode-map-as
                         .unwrap-or (get session :messages) ({})
-                        Map String Dynamic
+                        Map String app.schema/WireData
                     assoc session :messages $ assoc messages op-id $ {} (:id op-id)
                       :text $ str "|Name is taken: " username
                 let
                     db-with-session $ app.decode/update-session db-map sid $ fn (session) (assoc session :user-id op-id)
-                    next-users $ assoc users op-id $ {} (:id op-id) (:name username) (:nickname username)
-                      :password $ md5 password
-                      :avatar None
+                    next-users $ assoc users op-id $ assert-type
+                      {} (:id op-id) (:name username) (:nickname username)
+                        :password $ md5 password
+                        :avatar None
+                      Map Tag app.schema/WireData
                   assoc db-with-session :users next-users
-          :schema $ quote $ Fn (Map Tag Dynamic) LoginCredentials Number String Number
-            -> $ Map Tag Dynamic
+          :schema $ quote $ Fn (Map Tag app.schema/WireData) LoginCredentials Number String Number
+            -> $ Map Tag app.schema/WireData
             :open :decode
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.updater.user $ :require
@@ -3649,11 +3660,9 @@
           :code $ quote $ defn delay-focus! (duration target)
             set-timeout!
               fn ()
-                let
-                    el $ query-selector target
-                  if (el .some?)
-                    .focus! $ el .unwrap
-                    js/console.warn "|focus target box not ready."
+                match (query-selector target)
+                  (:some el) (.focus! el)
+                  (:none) (js/console.warn "|focus target box not ready.")
                 , &unit
               , duration
             , &unit
