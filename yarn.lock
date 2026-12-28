@@ -272,13 +272,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"feather-icons@npm:^4.29.0":
-  version: 4.29.0
-  resolution: "feather-icons@npm:4.29.0"
+"feather-icons@npm:^4.29.2":
+  version: 4.29.2
+  resolution: "feather-icons@npm:4.29.2"
   dependencies:
     classnames: "npm:^2.2.5"
     core-js: "npm:^3.1.3"
-  checksum: 10c0/7e9549c8f25902662df5c794e4b67de969ce2818ac978cbdcc7c99907d4c48178b4f59e922892a84280bdb6804c6d1c67f911f3b86d307c7163138505088fc58
+  checksum: 10c0/a23f8fbb6e96c901290308bb96267660ddd32c367074411e6a641c030448eff8041072c46e82cbf3bb3c4b2440df107e8defed09ff068e55117db6b867ca7b32
   languageName: node
   linkType: hard
 
@@ -690,7 +690,7 @@ __metadata:
     copy-text-to-clipboard: "npm:^3.2.2"
     dayjs: "npm:^1.11.18"
     escape-html: "npm:^1.0.3"
-    feather-icons: "npm:^4.29.0"
+    feather-icons: "npm:^4.29.2"
     highlight.js: "npm:^11.7.0"
     nanoid: "npm:^5.1.5"
     url-parse: "npm:^1.5.10"

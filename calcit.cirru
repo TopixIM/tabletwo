@@ -274,12 +274,10 @@
                 article-title $ read-article-title article
                 article-id $ decode-map-as (required-field article-map :id) 'String
                 focuses-map focuses
-                edit-plugin $ use-prompt-with (>> states :edit)
+                edit-plugin $ use-prompt (>> states :edit)
                   {} (:text "|New title?") (:initial article-title)
-                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
-                remove-plugin $ use-confirm-with (>> states :remove)
+                remove-plugin $ use-confirm (>> states :remove)
                   {} $ :text "|Sure to delete?"
-                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
               div
                 {}
                   :style $ {} (:margin-right 16) (:margin-bottom 16) (:padding "|8px 16px") (:min-width 320) (:cursor :pointer) (:display :inline-block) (:height 80) (:background-color :white) (:border-radius |6px)
@@ -347,8 +345,8 @@
                                 (:some focus-name) (<> focus-name)
                                 (:none)
                                   span $ {}
-                .render edit-plugin
-                .render remove-plugin
+                .ui edit-plugin
+                .ui remove-plugin
           :schema $ quote $ Fn respo.schema/StateValue (Map Tag app.schema/WireData)
             Map String $ List $ Map Tag app.schema/WireData
             -> respo.schema/Component
@@ -363,9 +361,8 @@
                 focuses $ decode-map-as
                   field-or router-map :focuses $ assert-type ({}) app.schema/WireData
                   Map String $ List $ Map Tag app.schema/WireData
-                create-plugin $ use-prompt-with (>> states :create)
+                create-plugin $ use-prompt (>> states :create)
                   {} (:text "|Title of article:") (:initial |)
-                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
               div
                 {} $ :style $ merge ui/flex
                   {} $ :padding 16
@@ -401,7 +398,7 @@
                           , &unit
                         , &unit
                     <> "|Create Article"
-                .render create-plugin
+                .ui create-plugin
           :schema $ quote $ Fn respo.schema/StateValue (Map Tag app.schema/WireData) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'read-article-title $ %{} 'CodeEntry
           :code $ quote $ defn read-article-title (value)
@@ -449,7 +446,7 @@
           respo.comp.space :refer $ space-x
           app.style :as style
           feather.core :refer $ comp-icon comp-i
-          respo-alerts.core :refer $ use-confirm-with use-prompt-with
+          respo-alerts.core :refer $ use-confirm use-prompt
     'app.comp.container $ %{} 'FileEntry
       :defs $ {}
         'NavigationView $ %{} 'CodeEntry
@@ -473,6 +470,7 @@
                 assert-type (comp-offline) respo.schema/ChildNode
               (:some store-map)
                 let
+                    states $ bind-states-value-op states $ fn (cursor next-state) (app.schema/Op :states cursor next-state)
                     view $ read-store-view store-map
                     navigation-view $ :navigation view
                     logged-in? $ :logged-in? navigation-view
@@ -733,17 +731,9 @@
           app.comp.previewer :refer $ comp-previewer
           app.comp.editor-panel :refer $ comp-editor-panel
           app.comp.articles :refer $ comp-articles
+          respo.hooks :refer $ bind-states-value-op
     'app.comp.editor-panel $ %{} 'FileEntry
       :defs $ {}
-        'EditorInputProps $ %{} 'CodeEntry
-          :code $ quote $ defstruct EditorInputProps
-            :style $ Map Tag respo-ui.schema/StyleValue
-            :class-name String
-            :placeholder String
-            :value String
-            :on-input respo.schema/EventHandler
-            :on-keydown respo.schema/EventHandler
-          :schema $ quote StructDef
         'comp-editor-panel $ %{} 'CodeEntry
           :doc "|Editor for the paragraph being edited. editing-id is absent when nothing is edited; the panel then collapses and renders no handlers, so the empty sort-id fallback is never dispatched."
           :code $ quote $ defcomp comp-editor-panel (states editing-id paragraph)
@@ -758,11 +748,10 @@
                   Map Tag app.schema/WireData
                 visible? $ .some? editing-id
                 sort-id $ .unwrap-or editing-id |
-                remove-plugin $ use-confirm-with (>> states :remove)
+                remove-plugin $ use-confirm (>> states :remove)
                   {}
                     :style $ {} (:cursor :pointer) (:position :absolute) (:right 8) (:color :red)
                     :text "|Sure to delete?"
-                  fn (cursor next-state) (app.schema/Op :states cursor next-state)
               div
                 {} $ :style $ merge ui/column
                   {} (:transition-duration |200ms) (:transition-timing-function :linear) (:position :relative) (:transition-property :height)
@@ -778,8 +767,13 @@
                         {} (:max-width 960) (:width |100%) (:margin :auto)
                       comp-editor-toolbar states sort-id
                       space-y 8
-                      textarea $ EditorInputProps :style style-editor-input :class-name |editor-area :placeholder |Paragraph :value (read-editor-text state paragraph-map) :on-input
-                        fn (e d!)
+                      textarea $ {} (:style style-editor-input) (:class-name |editor-area) (:placeholder |Paragraph)
+                        :value $ read-editor-text state paragraph-map
+                        :on-input $ fn (e d!)
+                          fn-type $ Fn respo.schema/RespoEvent
+                            Fn *dispatch-op (-> Unit) (:features :io :state)
+                            -> Unit
+                            :features :io :js-ffi :state
                           let
                               timestamp $ decode-map-as (js/Date.now) 'Number
                               value $ decode-map-as (:value e) 'String
@@ -787,7 +781,11 @@
                             d! $ app.schema/Op :states state-cursor $ {} (:time timestamp) (:text value)
                             d! $ app.schema/Op :paragraph/content $ app.schema/ParagraphContent :id sort-id :time timestamp :text value
                             , &unit
-                        , :on-keydown $ fn (e d!)
+                        :on-keydown $ fn (e d!)
+                          fn-type $ Fn respo.schema/RespoEvent
+                            Fn *dispatch-op (-> Unit) (:features :io :state)
+                            -> Unit
+                            :features :io :js-ffi :state
                           when
                             match
                               js-nullish->option $ :keycode e
@@ -811,7 +809,7 @@
                           , &unit
                         , &unit
                   (:none) None
-                .render remove-plugin
+                .ui remove-plugin
           :schema $ quote $ Fn respo.schema/StateValue (Option String) (Map Tag app.schema/WireData) (-> respo.schema/Component) (:features :io :js-ffi :state)
         'read-editor-text $ %{} 'CodeEntry
           :code $ quote $ defn read-editor-text (state paragraph)
@@ -861,34 +859,28 @@
           app.style :as style
           app.comp.editor-toolbar :refer $ comp-editor-toolbar
           feather.core :refer $ comp-i comp-icon
-          respo-alerts.core :refer $ use-confirm-with
+          respo-alerts.core :refer $ use-confirm
     'app.comp.editor-toolbar $ %{} 'FileEntry
       :defs $ {}
-        'ToolbarCloseProps $ %{} 'CodeEntry
-          :code $ quote $ defstruct ToolbarCloseProps
-            :style $ Map Tag respo-ui.schema/StyleValue
-            :on-click respo.schema/EventHandler
-          :schema $ quote StructDef
-        'ToolbarDragProps $ %{} 'CodeEntry
-          :code $ quote $ defstruct ToolbarDragProps
-            :style $ Map Tag respo-ui.schema/StyleValue
-            :draggable Bool
-            :on-dragstart respo.schema/EventHandler
-          :schema $ quote StructDef
         'comp-editor-toolbar $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-editor-toolbar (states sort-id)
             div
-              ToolbarDragProps :style style-editor-toolbar :draggable true :on-dragstart $ fn (e d!)
-                let
-                    event $ js-ffi.browser/drag-event-host $ :event e
-                    data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                      js-nullish->option $ .-data-transfer event
-                  .set-data! data-transfer |text $ str sort-id
-                , &unit
+              {} (:style style-editor-toolbar) (:draggable true)
+                :on-dragstart $ fn (e d!)
+                  fn-type $ Fn respo.schema/RespoEvent
+                    Fn *dispatch-op (-> Unit) (:features :io :state)
+                    -> Unit
+                    :features :js-ffi
+                  let
+                      event $ js-ffi.browser/drag-event-host $ :event e
+                      data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
+                        js-nullish->option $ .-data-transfer event
+                    .set-data! data-transfer |text $ str sort-id
+                  , &unit
               span
-                ToolbarCloseProps :style
-                  {} $ :cursor :pointer
-                  , :on-click $ on-close states sort-id
+                {}
+                  :style $ {} $ :cursor :pointer
+                  :on-click $ on-close states sort-id
                 comp-i :chevron-down 14 $ hsl 200 80 70
           :schema $ quote $ Fn respo.schema/StateValue String (-> respo.schema/Component) (:features :io :js-ffi :state)
         'dispatch-editor-close! $ %{} 'CodeEntry
@@ -1100,11 +1092,6 @@
           js-ffi.browser :refer $ storage-set!
     'app.comp.navigation $ %{} 'FileEntry
       :defs $ {}
-        'NavigationProps $ %{} 'CodeEntry
-          :code $ quote $ defstruct NavigationProps
-            :style $ Map Tag respo-ui.schema/StyleValue
-            :on-click respo.schema/EventHandler
-          :schema $ quote StructDef
         'comp-navigation $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-navigation (logged-in? members-count)
             div
@@ -1115,18 +1102,26 @@
               div
                 {} $ :style ui/column
                 div
-                  NavigationProps :on-click
-                    fn (e d!)
+                  {}
+                    :on-click $ fn (e d!)
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
                       d! $ app.schema/Op :router/change $ {} (:name :home)
                       , &unit
-                    , :style style-entry
+                    :style style-entry
                   <> |Table $ {} $ :font-size 14
                   <> (navigation-count-text members-count)
                     {} $ :font-size 20
               div
-                NavigationProps :style
-                  {} $ :cursor |pointer
-                  , :on-click $ fn (e d!)
+                {}
+                  :style $ {} $ :cursor |pointer
+                  :on-click $ fn (e d!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :state
                     d! $ app.schema/Op :router/change $ {} (:name :profile)
                     , &unit
                 <> $ if logged-in? |Me |Guest
@@ -1156,13 +1151,6 @@
           respo.core :refer $ defcomp <> span div
     'app.comp.previewer $ %{} 'FileEntry
       :defs $ {}
-        'ParagraphDropProps $ %{} 'CodeEntry
-          :code $ quote $ defstruct ParagraphDropProps
-            :style $ Map Tag respo-ui.schema/StyleValue
-            :on-drop respo.schema/EventHandler
-            :on-dragover respo.schema/EventHandler
-            :on-dragenter respo.schema/EventHandler
-          :schema $ quote StructDef
         'article-text $ %{} 'CodeEntry
           :code $ quote $ defn article-text (article)
             let
@@ -1237,8 +1225,12 @@
                 paragraph-map paragraph
                 paragraph-text $ read-paragraph-content paragraph
               div
-                ParagraphDropProps :style style-paragraph-drop :on-drop
-                  fn (e d!)
+                {} (:style style-paragraph-drop)
+                  :on-drop $ fn (e d!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :io :js-ffi :state
                     let
                         event $ js-ffi.browser/drag-event-host $ :event e
                         data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
@@ -1249,17 +1241,24 @@
                         d! $ app.schema/Op :paragraph/move $ {} (:target data)
                           :base $ decode-map-as sort-id String
                     , &unit
-                  , :on-dragover
-                    fn (e d!)
-                      let
-                          event $ js-ffi.browser/drag-event-host $ :event e
-                        event .prevent-default!
-                      , &unit
-                    , :on-dragenter $ fn (e d!)
-                      let
-                          event $ js-ffi.browser/drag-event-host $ :event e
-                        event .prevent-default!
-                      , &unit
+                  :on-dragover $ fn (e d!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :js-ffi
+                    let
+                        event $ js-ffi.browser/drag-event-host $ :event e
+                      event .prevent-default!
+                    , &unit
+                  :on-dragenter $ fn (e d!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn *dispatch-op (-> Unit) (:features :io :state)
+                      -> Unit
+                      :features :js-ffi
+                    let
+                        event $ js-ffi.browser/drag-event-host $ :event e
+                      event .prevent-default!
+                    , &unit
                 comp-md-block paragraph-text $ {} (:class-name |preview-content)
                   :style $ {} $ :padding "|0 16px"
                   :highlight $ fn (code lang)
@@ -1275,13 +1274,18 @@
                           esc $ js-cast escape-html $ Fn String (-> String) (:features :js-ffi)
                         esc code
                 div
-                  ToolbarDragProps :style style-paragraph-toolbar :draggable true :on-dragstart $ fn (e d!)
-                    let
-                        event $ js-ffi.browser/drag-event-host $ :event e
-                        data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
-                          js-nullish->option $ .-data-transfer event
-                      data-transfer .set-data! |text $ str sort-id
-                    , &unit
+                  {} (:style style-paragraph-toolbar) (:draggable true)
+                    :on-dragstart $ fn (e d!)
+                      fn-type $ Fn respo.schema/RespoEvent
+                        Fn *dispatch-op (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :js-ffi
+                      let
+                          event $ js-ffi.browser/drag-event-host $ :event e
+                          data-transfer $ js-ffi.browser/data-transfer-host $ .unwrap
+                            js-nullish->option $ .-data-transfer event
+                        .set-data! data-transfer |text $ str sort-id
+                      , &unit
                   comp-info-list focus-list
                   div
                     {} $ :style ui/row
@@ -1487,7 +1491,6 @@
           app.ffi.popup :refer $ DocumentWriterHost
           js-ffi.browser :refer $ window-open
           app.comp.articles :refer $ read-article-title read-focus-name
-          app.comp.editor-toolbar :refer $ ToolbarDragProps
     'app.comp.profile $ %{} 'FileEntry
       :defs $ {} $ 'comp-profile
         %{} 'CodeEntry
