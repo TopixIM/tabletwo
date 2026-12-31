@@ -566,7 +566,7 @@
                 match color
                   (:some color-value) (assoc indicator-style :background-color color-value)
                   (:none) indicator-style
-          :schema $ quote $ Fn (Option String) (-> respo.schema/Component)
+          :schema $ quote $ Fn (Option String) (-> respo.schema/Component) (:features :io :state)
         'read-navigation-view $ %{} 'CodeEntry
           :code $ quote $ defn read-navigation-view (store)
             let
@@ -1218,7 +1218,7 @@
           :schema $ quote $ Fn
             List $ Map Tag app.schema/WireData
             -> respo.schema/Component
-            :features :js-ffi
+            :features :io :js-ffi :state
         'comp-paragraph $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-paragraph (states sort-id paragraph focus-list focused?)
             let
