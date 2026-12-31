@@ -708,7 +708,7 @@
             div
               {} $ :style ui/flex
               <> $ str router
-          :schema $ quote $ Fn (Map Tag V) (-> respo.schema/ChildNode) (:generics V)
+          :schema $ quote $ Fn (Map Tag V) (-> respo.schema/ChildNode) (:generics V) (:features :io)
         'style-body $ %{} 'CodeEntry
           :code $ quote $ def style-body
             {} $ :padding "|8px 16px"
